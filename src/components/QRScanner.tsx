@@ -84,8 +84,10 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
     const [retryKey, setRetryKey] = useState(0);
     // Track tap-to-focus state for UI feedback
     const [isFocusing, setIsFocusing] = useState(false);
-    // Track whether native BarcodeDetector was available (for status display)
-    const [usingNativeDetector, setUsingNativeDetector] = useState(false);
+    // Pinch-to-zoom refs
+    const pinchStartDistRef = useRef<number | null>(null);
+    const pinchStartZoomRef = useRef<number>(1);
+    const lastPinchApplyRef = useRef<number>(0);
 
     // Initialization Effect
     useEffect(() => {
@@ -292,12 +294,15 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                     await scanner.stop();
                     setIsScanning(false);
                 }
+                setIsTorchOn(false);
+                setHasTorch(false);
+                setCapabilities(null);
 
                 // ─── Scan config ──────────────────────────────────────────────
                 // fps=30 gives 30 decode attempts/sec without overloading CPU.
                 // qrbox nearly fills the viewport so long CODE-128 barcodes
                 // (which have wide quiet zones) are captured without cropping.
-                const scanConfig = {
+                const baseScanConfig = {
                     fps: 30,
                     qrbox: (viewWidth: number, viewHeight: number) => {
                         const w = Math.floor(viewWidth * 0.95);
@@ -313,13 +318,19 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                 let started = false;
                 let startError: unknown;
 
-                const tryStartCamera = async (config: any) => {
+                const tryStartCamera = async (
+                    cameraIdOrConfig: string | MediaTrackConstraints,
+                    videoConstraints?: MediaTrackConstraints
+                ) => {
                     try {
-                        await scanner.start(config, scanConfig as any, handleDecoded, () => {});
+                        const config = videoConstraints
+                            ? { ...baseScanConfig, videoConstraints }
+                            : baseScanConfig;
+                        await scanner.start(cameraIdOrConfig as any, config as any, handleDecoded, () => {});
                         return true;
                     } catch (err) {
                         startError = err;
-                        console.warn('Camera start attempt failed for config', config, err);
+                        console.warn('Camera start attempt failed for config', { cameraIdOrConfig, videoConstraints }, err);
                         return false;
                     }
                 };
@@ -342,29 +353,54 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                     }
                 };
 
+                const hdSize: MediaTrackConstraints = {
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                };
+
                 // Priority 1: User explicitly picked a camera from the dropdown
                 if (userSelectedCamera && selectedCameraId) {
-                    started = await tryStartCamera(selectedCameraId);
+                    started = await tryStartCamera(selectedCameraId, {
+                        deviceId: { exact: selectedCameraId },
+                        ...hdSize,
+                    });
+                    if (!started) {
+                        started = await tryStartCamera(selectedCameraId);
+                    }
                 }
 
-                // Priority 2: Standard rear-camera facingMode ("environment")
-                // On mobile devices, this ALWAYS opens the main 1x rear camera with autofocus,
-                // avoiding auxiliary/depth/infrared sensors that produce a black screen.
+                // Priority 2: Exact rear camera with Full HD (forces main rear lens on iOS/Android)
+                if (!started) {
+                    started = await tryStartCamera(
+                        { facingMode: { exact: 'environment' } },
+                        { facingMode: { exact: 'environment' }, ...hdSize }
+                    );
+                }
+
+                // Priority 3: Ideal rear camera with Full HD
+                if (!started) {
+                    started = await tryStartCamera(
+                        { facingMode: 'environment' },
+                        { facingMode: 'environment', ...hdSize }
+                    );
+                }
+
+                // Priority 4: Standard rear-camera facingMode without HD constraint (older devices)
                 if (!started) {
                     started = await tryStartCamera({ facingMode: 'environment' });
                 }
 
-                // Priority 3: Fallback to user camera ("user" for laptop / front webcam)
+                // Priority 5: Fallback to user camera ("user" for laptop / front webcam)
                 if (!started) {
                     started = await tryStartCamera({ facingMode: 'user' });
                 }
 
-                // Priority 4: Fallback to the FIRST detected camera (Camera 0 is primary)
+                // Priority 6: Fallback to the FIRST detected camera (Camera 0 is primary)
                 if (!started && cameras.length > 0) {
                     started = await tryStartCamera(cameras[0].id);
                 }
 
-                // Priority 5: Fallback to selectedCameraId if set
+                // Priority 7: Fallback to selectedCameraId if set
                 if (!started && selectedCameraId) {
                     started = await tryStartCamera(selectedCameraId);
                 }
@@ -393,9 +429,18 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                             const caps = (scanner as any).getRunningTrackCameraCapabilities();
                             setCapabilities(caps);
                             setHasTorch(!!caps?.torch);
-                            const hasNative = !!(window as any).BarcodeDetector;
-                            setUsingNativeDetector(hasNative);
                             await applyInitialZoom(caps);
+
+                            // Request continuous autofocus when supported (safe no-op on iOS Safari)
+                            const videoEl = document.getElementById(regionId)?.querySelector('video');
+                            const track = videoEl?.srcObject && 'getVideoTracks' in videoEl.srcObject
+                                ? (videoEl.srcObject as MediaStream).getVideoTracks()[0]
+                                : null;
+                            if (track) {
+                                await track.applyConstraints({
+                                    advanced: [{ focusMode: 'continuous' } as any],
+                                }).catch(() => {});
+                            }
                         } catch { setHasTorch(false); }
                     }, 500);
                 }
@@ -434,8 +479,7 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
         } catch (e) { console.error("Toggle torch failed", e); }
     };
 
-    const handleZoom = async (_event: Event, newValue: number | number[]) => {
-        const z = newValue as number;
+    const applyZoomValue = useCallback(async (z: number) => {
         setZoom(z);
         if (scannerRef.current && (scannerRef.current as any).applyVideoConstraints) {
             try {
@@ -444,28 +488,77 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                 });
             } catch (e) { console.error("Apply zoom failed", e); }
         }
+    }, []);
+
+    const handleZoom = async (_event: Event, newValue: number | number[]) => {
+        await applyZoomValue(newValue as number);
+    };
+
+    const getTouchDistance = (touches: React.TouchList) => {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot(dx, dy);
+    };
+
+    const handleTouchStart = (e: React.TouchEvent) => {
+        if (e.touches.length === 2 && capabilities?.zoom) {
+            pinchStartDistRef.current = getTouchDistance(e.touches);
+            pinchStartZoomRef.current = zoom;
+        }
+    };
+
+    const handleTouchMove = (e: React.TouchEvent) => {
+        if (e.touches.length === 2 && pinchStartDistRef.current !== null && capabilities?.zoom) {
+            const dist = getTouchDistance(e.touches);
+            const scale = dist / pinchStartDistRef.current;
+            const minZ = capabilities.zoom.min ?? 1;
+            const maxZ = capabilities.zoom.max ?? 5;
+            const nextZoom = Math.min(maxZ, Math.max(minZ, Number((pinchStartZoomRef.current * scale).toFixed(2))));
+            setZoom(nextZoom);
+
+            const now = Date.now();
+            if (now - lastPinchApplyRef.current > 80) {
+                lastPinchApplyRef.current = now;
+                applyZoomValue(nextZoom);
+            }
+        }
+    };
+
+    const handleTouchEnd = () => {
+        if (pinchStartDistRef.current !== null) {
+            pinchStartDistRef.current = null;
+            applyZoomValue(zoom);
+        }
     };
 
     return (
-        <Box sx={{
-            width: '100%',
-            position: 'relative',
-            bgcolor: '#000',
-            borderRadius: 2,
-            overflow: 'hidden',
-            minHeight: 300,
-            height: height,
-            '& video': {
-                width: '100% !important',
-                height: '100% !important',
-                objectFit: 'cover !important',
-                display: 'block !important',
-                borderRadius: '8px',
-            },
-            '& #qr-canvas-visible': {
-                display: 'none !important',
-            }
-        }}>
+        <Box
+            onClick={handleTapFocus}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            sx={{
+                width: '100%',
+                position: 'relative',
+                bgcolor: '#000',
+                borderRadius: 2,
+                overflow: 'hidden',
+                minHeight: 300,
+                height: height,
+                touchAction: capabilities?.zoom ? 'none' : 'manipulation',
+                cursor: isScanning ? 'crosshair' : 'default',
+                '& video': {
+                    width: '100% !important',
+                    height: '100% !important',
+                    objectFit: 'cover !important',
+                    display: 'block !important',
+                    borderRadius: '8px',
+                },
+                '& #qr-canvas-visible': {
+                    display: 'none !important',
+                }
+            }}
+        >
             <div id={regionId} style={{ width: '100%', height: '100%' }} />
 
             {loading && (
@@ -476,7 +569,10 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
             )}
 
             {error && (
-                <Box sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', bgcolor: '#222', color: 'white', p: 3, zIndex: 21, textAlign: 'center' }}>
+                <Box
+                    onClick={(e) => e.stopPropagation()}
+                    sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', bgcolor: '#222', color: 'white', p: 3, zIndex: 21, textAlign: 'center' }}
+                >
                     <Alert severity="error" sx={{ mb: 2, width: '100%' }}>{error}</Alert>
                     <Button variant="contained" color="primary" startIcon={<RefreshIcon />} onClick={handleRetry}>
                         Thử lại
@@ -507,18 +603,22 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
 
             {!loading && !error && (
                 <>
-                    <Box sx={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        p: 2,
-                        bgcolor: 'rgba(0,0,0,0.6)',
-                        zIndex: 10,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 1
-                    }}>
+                    <Box
+                        onClick={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        sx={{
+                            position: 'absolute',
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            p: 2,
+                            bgcolor: 'rgba(0,0,0,0.6)',
+                            zIndex: 10,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 1
+                        }}
+                    >
                         {/* Scanned count badge in continuous mode */}
                         {continuous && scannedCount > 0 && (
                             <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}>
@@ -657,25 +757,49 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                         </Box>
                     )}
 
-                    {/* Continuous mode hint */}
-                    {continuous && isScanning && !flashSuccess && scannedCount === 0 && (
+                    {/* Top scanning hint & tap-to-focus indicator */}
+                    {isScanning && !flashSuccess && (
                         <Box sx={{
                             position: 'absolute',
-                            top: 16,
+                            top: 12,
                             left: '50%',
                             transform: 'translateX(-50%)',
                             zIndex: 12,
                             pointerEvents: 'none',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            gap: 0.5,
+                            maxWidth: '92%',
                         }}>
-                            <Chip
-                                label="📷 Liên tục quét — đưa mã vào khung"
-                                sx={{
-                                    bgcolor: 'rgba(0,0,0,0.6)',
-                                    color: 'white',
-                                    fontWeight: 600,
-                                    fontSize: '0.8rem',
-                                }}
-                            />
+                            {isFocusing ? (
+                                <Chip
+                                    icon={<CenterFocusStrongIcon sx={{ color: '#38bdf8 !important' }} />}
+                                    label="Đang lấy nét..."
+                                    size="small"
+                                    sx={{
+                                        bgcolor: 'rgba(0,0,0,0.72)',
+                                        color: '#38bdf8',
+                                        fontWeight: 700,
+                                        fontSize: '0.78rem',
+                                    }}
+                                />
+                            ) : (
+                                <Chip
+                                    label={
+                                        continuous && scannedCount === 0
+                                            ? 'Giữ cách mã 15–20cm • Chạm để lấy nét'
+                                            : 'Giữ cách mã 15–20cm • Chạm khung để lấy nét'
+                                    }
+                                    size="small"
+                                    sx={{
+                                        bgcolor: 'rgba(0,0,0,0.58)',
+                                        color: 'rgba(255,255,255,0.92)',
+                                        fontWeight: 600,
+                                        fontSize: '0.75rem',
+                                    }}
+                                />
+                            )}
                         </Box>
                     )}
                 </>
