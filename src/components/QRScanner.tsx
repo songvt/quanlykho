@@ -82,6 +82,8 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
 
     // Retry counter — incrementing it triggers a re-run of the init effect
     const [retryKey, setRetryKey] = useState(0);
+    // True once Html5Qrcode instance is created and browser supports camera (even if iOS hides deviceId before permission)
+    const [scannerReady, setScannerReady] = useState(false);
     // Track tap-to-focus state for UI feedback
     const [isFocusing, setIsFocusing] = useState(false);
     // Pinch-to-zoom refs
@@ -106,8 +108,10 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
         setLoading(true);
         setError(null);
         setIsScanning(false);
+        setScannerReady(false);
         setCameras([]);
         setSelectedCameraId('');
+        setUserSelectedCamera(false);
 
         const initScanner = async () => {
             let waitCount = 0;
@@ -148,26 +152,31 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                 // Android devices the stopped probe remains locked briefly, which
                 // makes the immediately-following scanner start fail. The scanner
                 // itself requests permission when it opens its single video stream.
+                // iOS Safari returns deviceId: "" until camera permission is granted.
+                // Filter out empty deviceIds for the dropdown, but still mark scannerReady = true
+                // so start() can run using facingMode and trigger the permission prompt.
                 const devices = (await navigator.mediaDevices.enumerateDevices())
                     .filter((device) => device.kind === 'videoinput')
                     .map((device) => ({ id: device.deviceId, label: device.label }));
 
                 if (!isMounted) return;
 
-                if (devices && devices.length > 0) {
-                    setCameras(devices);
-                    const backCamera = devices.find(d => {
+                const validDevices = devices.filter((d) => Boolean(d.id));
+                if (validDevices.length > 0) {
+                    setCameras(validDevices);
+                    const backCamera = validDevices.find(d => {
                         const lbl = d.label.toLowerCase();
                         return lbl.includes('back') ||
                                lbl.includes('sau') ||
                                lbl.includes('environment') ||
                                lbl.includes('rear');
                     });
-                    setSelectedCameraId(backCamera ? backCamera.id : devices[0].id);
-                    setError(null);
-                } else {
-                    setError('Không tìm thấy camera nào trên thiết bị.');
+                    setSelectedCameraId(backCamera ? backCamera.id : validDevices[0].id);
                 }
+
+                // Always allow starting via facingMode even if enumerateDevices returned 0 or empty deviceIds
+                setScannerReady(true);
+                setError(null);
                 setLoading(false);
             } catch (err: any) {
                 console.error('Error initializing scanner', err);
@@ -281,13 +290,15 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
         window.setTimeout(() => { scanLockedRef.current = false; }, isContinuous ? 350 : 600);
     }, []);
 
+    const activeSelectedCameraId = userSelectedCamera ? selectedCameraId : '';
+
     // Start Scanning Effect
     useEffect(() => {
         let isCurrent = true;
 
         const start = async () => {
             const scanner = scannerRef.current;
-            if (!selectedCameraId || !scanner || loading || error) return;
+            if (!scannerReady || !scanner || loading || error) return;
 
             try {
                 if (scanner.isScanning) {
@@ -421,10 +432,17 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                             ensureVideoPlaying();
                             // Refresh camera list now that permissions are active to display proper labels
                             const updatedDevices = (await navigator.mediaDevices.enumerateDevices())
-                                .filter((device) => device.kind === 'videoinput')
+                                .filter((device) => device.kind === 'videoinput' && Boolean(device.deviceId))
                                 .map((device) => ({ id: device.deviceId, label: device.label }));
                             if (updatedDevices.length > 0) {
                                 setCameras(updatedDevices);
+                                if (!userSelectedCamera) {
+                                    const backCam = updatedDevices.find(d => {
+                                        const lbl = d.label.toLowerCase();
+                                        return lbl.includes('back') || lbl.includes('sau') || lbl.includes('environment') || lbl.includes('rear');
+                                    });
+                                    setSelectedCameraId(backCam ? backCam.id : updatedDevices[0].id);
+                                }
                             }
                             const caps = (scanner as any).getRunningTrackCameraCapabilities();
                             setCapabilities(caps);
@@ -462,7 +480,7 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
             isCurrent = false;
             clearTimeout(timer);
         };
-    }, [selectedCameraId, userSelectedCamera, loading, error, handleDecoded, applyInitialZoom]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [scannerReady, activeSelectedCameraId, loading, error, handleDecoded, applyInitialZoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleRetry = () => {
         // Increment retryKey to re-trigger the initialization effect
