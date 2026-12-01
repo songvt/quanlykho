@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import {
     Box, Button, TextField, Autocomplete,
-    Paper, Stack, Grid, MenuItem, CircularProgress
+    Paper, Stack, Grid, MenuItem, CircularProgress, useTheme, useMediaQuery
 } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import CloseIcon from '@mui/icons-material/Close';
@@ -36,6 +36,8 @@ const OutboundForm: React.FC<OutboundFormProps> = ({ onSuccess }) => {
     const { profile } = useSelector((state: RootState) => state.auth);
     const isAdmin = profile?.role === 'admin' || profile?.role === 'manager';
     const { success, error: notifyError, warning: notifyWarning } = useNotification();
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
     // Form state
     const [selectedProduct, setSelectedProduct] = useState('');
@@ -326,38 +328,51 @@ const OutboundForm: React.FC<OutboundFormProps> = ({ onSuccess }) => {
                 </Grid>
             </Grid>
 
-            {/* Scanner Dialog — continuous mode for serialized products */}
+            {/* Scanner Dialog — AppSheet-style full-screen on mobile, continuous ultra-fast scan */}
             <Dialog
                 open={showScanner}
                 onClose={() => setShowScanner(false)}
+                fullScreen={isMobile}
                 maxWidth="sm"
                 fullWidth
-                PaperProps={{ sx: { borderRadius: 3 } }}
+                PaperProps={{
+                    sx: {
+                        borderRadius: isMobile ? 0 : 3,
+                        bgcolor: '#0b0f19',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        overflow: 'hidden',
+                    },
+                }}
             >
-                <DialogTitle sx={{ fontWeight: 900, textAlign: 'center', color: 'primary.main', pb: 1 }}>
-                    QUÉT SERIAL LIÊN TỤC
+                <DialogTitle sx={{ fontWeight: 900, textAlign: 'center', color: '#38bdf8', py: 1.25, px: 2, bgcolor: '#0b0f19' }}>
+                    QUÉT SERIAL XUẤT KHO
                     {scannedSerials.length > 0 && (
-                        <Box component="span" sx={{ display: 'block', fontSize: '0.85rem', color: '#22c55e', fontWeight: 700 }}>
+                        <Box component="span" sx={{ display: 'block', fontSize: '0.85rem', color: '#4ade80', fontWeight: 700 }}>
                             <CheckCircleIcon sx={{ fontSize: 16, verticalAlign: 'middle', mr: 0.5 }} />
                             Đã quét: {scannedSerials.length} serial
                         </Box>
                     )}
                 </DialogTitle>
-                <DialogContent sx={{ p: 0 }}>
-                    <QRScanner
-                        onScanSuccess={handleScanSuccess}
-                        onScanFailure={() => {}}
-                        height={400}
-                        continuous={isSerialized}
-                        scannedCount={scannedSerials.length}
-                    />
-                    <Box p={2} textAlign="center">
+                <DialogContent sx={{ p: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <Box sx={{ flex: 1, minHeight: isMobile ? 0 : 440, display: 'flex' }}>
+                        <QRScanner
+                            onScanSuccess={handleScanSuccess}
+                            onScanFailure={() => {}}
+                            height={isMobile ? '100%' : 440}
+                            continuous={isSerialized}
+                            scannedCount={scannedSerials.length}
+                        />
+                    </Box>
+                    <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
                         <Button
                             variant="contained"
                             color="primary"
+                            fullWidth={isMobile}
+                            size="large"
                             onClick={() => setShowScanner(false)}
                             startIcon={<CheckCircleIcon />}
-                            sx={{ fontWeight: 700, borderRadius: 2 }}
+                            sx={{ fontWeight: 800, borderRadius: 2.5, py: 1.25 }}
                         >
                             {scannedSerials.length > 0
                                 ? `Xong (${scannedSerials.length} serial)`

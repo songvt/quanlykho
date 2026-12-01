@@ -21,6 +21,7 @@
     "@reduxjs/toolkit": "^2.11.2",
     "@supabase/supabase-js": "^2.97.0",
     "@types/file-saver": "^2.0.7",
+    "barcode-detector": "^3.2.5",
     "compression": "^1.8.1",
     "cors": "^2.8.6",
     "exceljs": "^4.4.0",

@@ -7,8 +7,9 @@ import { fetchEmployees } from '../store/slices/employeesSlice';
 import { fetchOrders, updateOrderStatus } from '../store/slices/ordersSlice';
 import type { RootState, AppDispatch } from '../store';
 import {
-    Button, Box, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions, Tooltip, Badge
+    Button, Box, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions, Tooltip, Badge, useTheme, useMediaQuery
 } from '@mui/material';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import type { Order } from '../types';
 import { useNotification } from '../contexts/NotificationContext';
 import PrintIcon from '@mui/icons-material/Print';
@@ -42,6 +43,8 @@ export const Outbound = () => {
     const isAdmin = profile?.role === 'admin' || profile?.role === 'manager';
 
     const { success, error: notifyError } = useNotification();
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const [selectedPrintIds, setSelectedPrintIds] = useState<string[]>([]);
     const [openPrintPreview, setOpenPrintPreview] = useState(false);
     const [resolvedDelivererName, setResolvedDelivererName] = useState('');
@@ -189,7 +192,6 @@ export const Outbound = () => {
             const unique = newSerials.filter(s => !prev.includes(s));
             return [...prev, ...unique];
         });
-        setShowScanner(false);
         success(newSerials.length > 1 ? `Đã quét và tách thành công ${newSerials.length} serial` : `Đã quét thành công: ${newSerials[0] || decodedText}`);
     };
 
@@ -316,14 +318,55 @@ export const Outbound = () => {
                 onOpenScanner={() => setShowScanner(true)}
             />
 
-            <Dialog open={showScanner} onClose={() => setShowScanner(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-                <DialogTitle sx={{ fontWeight: 900, textAlign: 'center', color: 'primary.main' }}>
-                    QUÉT MÃ SERIAL
+            <Dialog
+                open={showScanner}
+                onClose={() => setShowScanner(false)}
+                fullScreen={isMobile}
+                maxWidth="sm"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: isMobile ? 0 : 3,
+                        bgcolor: '#0b0f19',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        overflow: 'hidden',
+                    },
+                }}
+            >
+                <DialogTitle sx={{ fontWeight: 900, textAlign: 'center', color: '#38bdf8', py: 1.25, px: 2, bgcolor: '#0b0f19' }}>
+                    QUÉT MÃ SERIAL XUẤT KHO
+                    {scannedSerials.length > 0 && (
+                        <Box component="span" sx={{ display: 'block', fontSize: '0.85rem', color: '#4ade80', fontWeight: 700 }}>
+                            <CheckCircleIcon sx={{ fontSize: 16, verticalAlign: 'middle', mr: 0.5 }} />
+                            Đã quét: {scannedSerials.length} serial
+                        </Box>
+                    )}
                 </DialogTitle>
-                <DialogContent sx={{ p: 0 }}>
-                    <QRScanner onScanSuccess={handleScanSuccess} onScanFailure={() => {}} height={400} />
-                    <Box p={2} textAlign="center">
-                        <AppButton onClick={() => setShowScanner(false)} icon={<CloseIcon />} title="Đóng Camera" />
+                <DialogContent sx={{ p: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <Box sx={{ flex: 1, minHeight: isMobile ? 0 : 440, display: 'flex' }}>
+                        <QRScanner
+                            onScanSuccess={handleScanSuccess}
+                            onScanFailure={() => {}}
+                            height={isMobile ? '100%' : 440}
+                            continuous
+                            scannedCount={scannedSerials.length}
+                        />
+                    </Box>
+                    <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            fullWidth={isMobile}
+                            size="large"
+                            onClick={() => setShowScanner(false)}
+                            startIcon={<CheckCircleIcon />}
+                            sx={{ fontWeight: 800, borderRadius: 2.5, py: 1.25 }}
+                        >
+                            {scannedSerials.length > 0
+                                ? `Xong (${scannedSerials.length} serial)`
+                                : 'Đóng Camera'}
+                        </Button>
                     </Box>
                 </DialogContent>
             </Dialog>

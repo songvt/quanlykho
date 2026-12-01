@@ -710,31 +710,51 @@ const EmployeeReturns = () => {
                 </DialogActions>
             </Dialog>
 
-            {/* QR Scanner — continuous mode */}
-            <Dialog open={openScanner} onClose={() => setOpenScanner(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
-                <DialogTitle sx={{ fontWeight: 900, textAlign: 'center', color: 'primary.main', pb: 1 }}>
+            {/* QR Scanner — AppSheet-style full-screen on mobile, continuous ultra-fast scan */}
+            <Dialog
+                open={openScanner}
+                onClose={() => setOpenScanner(false)}
+                fullScreen={isMobile}
+                fullWidth
+                maxWidth="sm"
+                PaperProps={{
+                    sx: {
+                        borderRadius: isMobile ? 0 : 3,
+                        bgcolor: '#0b0f19',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        overflow: 'hidden',
+                    },
+                }}
+            >
+                <DialogTitle sx={{ fontWeight: 900, textAlign: 'center', color: '#38bdf8', py: 1.25, px: 2, bgcolor: '#0b0f19' }}>
                     QUÉT SERIAL TRẢ KHO
                     {serials.length > 0 && (
-                        <Box component="span" sx={{ display: 'block', fontSize: '0.85rem', color: '#22c55e', fontWeight: 700 }}>
+                        <Box component="span" sx={{ display: 'block', fontSize: '0.85rem', color: '#4ade80', fontWeight: 700 }}>
                             <CheckCircleIcon sx={{ fontSize: 16, verticalAlign: 'middle', mr: 0.5 }} />
                             Đã quét: {serials.length} serial
                         </Box>
                     )}
                 </DialogTitle>
-                <DialogContent sx={{ p: 0 }}>
-                    <QRScanner
-                        onScanSuccess={handleScanSuccess}
-                        onScanFailure={() => { }}
-                        continuous
-                        scannedCount={serials.length}
-                    />
-                    <Box p={2} textAlign="center">
+                <DialogContent sx={{ p: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <Box sx={{ flex: 1, minHeight: isMobile ? 0 : 440, display: 'flex' }}>
+                        <QRScanner
+                            onScanSuccess={handleScanSuccess}
+                            onScanFailure={() => { }}
+                            height={isMobile ? '100%' : 440}
+                            continuous
+                            scannedCount={serials.length}
+                        />
+                    </Box>
+                    <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
                         <Button
                             variant="contained"
                             color="primary"
+                            fullWidth={isMobile}
+                            size="large"
                             onClick={() => setOpenScanner(false)}
                             startIcon={<CheckCircleIcon />}
-                            sx={{ fontWeight: 700, borderRadius: 2 }}
+                            sx={{ fontWeight: 800, borderRadius: 2.5, py: 1.25 }}
                         >
                             {serials.length > 0
                                 ? `Xong (${serials.length} serial)`

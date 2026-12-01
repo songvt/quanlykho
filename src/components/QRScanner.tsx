@@ -1,12 +1,67 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
-import { Box, IconButton, Select, MenuItem, Typography, Button, CircularProgress, Alert, Slider, Chip, Tooltip } from '@mui/material';
+import {
+    BarcodeDetector as BarcodeDetectorPonyfill,
+    prepareZXingModule,
+} from 'barcode-detector/ponyfill';
+import {
+    Box,
+    IconButton,
+    Select,
+    MenuItem,
+    Typography,
+    Button,
+    CircularProgress,
+    Alert,
+    Chip,
+    Stack,
+} from '@mui/material';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import FlashOffIcon from '@mui/icons-material/FlashOff';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong';
+import CameraswitchIcon from '@mui/icons-material/Cameraswitch';
+import BoltIcon from '@mui/icons-material/Bolt';
 import { playBeep } from '../utils/audio';
+
+// Configure local bundled WASM once at module load (100% offline PWA compatible, zero CDN delay)
+let zxingConfigured = false;
+const ensureZXingPrepared = () => {
+    if (zxingConfigured) return;
+    zxingConfigured = true;
+    try {
+        prepareZXingModule({
+            overrides: {
+                locateFile: (path: string) => (path.endsWith('.wasm') ? '/wasm/zxing_reader.wasm' : path),
+            },
+        });
+    } catch {
+        // Fallback to default loader if override fails
+    }
+};
+
+interface DetectedBarcodeLike {
+    rawValue: string;
+    format?: string;
+    boundingBox?: { x: number; y: number; width: number; height: number };
+    cornerPoints?: Array<{ x: number; y: number }>;
+}
+
+interface BarcodeDetectorLike {
+    detect: (source: ImageBitmapSource) => Promise<DetectedBarcodeLike[]>;
+}
+
+const TARGET_FORMATS = [
+    'qr_code',
+    'code_128',
+    'code_39',
+    'data_matrix',
+    'ean_13',
+    'ean_8',
+    'pdf417',
+    'codabar',
+    'itf',
+] as const;
 
 interface QRScannerProps {
     onScanSuccess: (decodedText: string) => void;
@@ -20,9 +75,6 @@ interface QRScannerProps {
 
 const getCameraErrorMessage = (error: unknown) => {
     const name = error instanceof DOMException ? error.name : '';
-    // html5-qrcode may reject with a string instead of a DOMException.
-    // Keep the original browser error detectable so Android users receive
-    // a useful recovery action instead of the generic access-camera message.
     const msg = String(error instanceof Error ? error.message : error || '').toLowerCase();
 
     if (name === 'NotAllowedError' || name === 'SecurityError' || /notallowed|securityerror|permission.*denied/.test(msg)) {
@@ -40,7 +92,6 @@ const getCameraErrorMessage = (error: unknown) => {
     if (name === 'AbortError' || /aborterror/.test(msg)) {
         return 'Kết nối camera bị gián đoạn. Hãy bấm Thử lại.';
     }
-    // Catch-all for messages containing permission keywords
     if (msg.includes('permission') || msg.includes('denied') || msg.includes('quyền')) {
         return 'Quyền camera bị từ chối. Vào Cài đặt trình duyệt → Cho phép Camera, rồi bấm Thử lại.';
     }
@@ -53,491 +104,586 @@ const getCameraErrorMessage = (error: unknown) => {
         : 'Không thể truy cập camera. Vui lòng thử lại.';
 };
 
-const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = false, scannedCount = 0 }: QRScannerProps) => {
-    const regionId = useRef(`custom-reader-box-${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)}`).current;
-    const scannerRef = useRef<Html5Qrcode | null>(null);
-    const [cameras, setCameras] = useState<Array<{ id: string, label: string }>>([]);
+/**
+ * Create the fastest available barcode detector:
+ * 1. Native window.BarcodeDetector (Android Chrome MLKit / macOS Vision) — zero-copy GPU/hardware 60fps
+ * 2. ZXing-C++ WebAssembly ponyfill (iOS Safari / Firefox / Windows) — ~25-40ms per frame
+ */
+async function createFastDetector(): Promise<{ detector: BarcodeDetectorLike; engine: 'native' | 'wasm' }> {
+    const NativeBD = (window as any).BarcodeDetector;
+    if (typeof NativeBD === 'function') {
+        try {
+            const supported: string[] = typeof NativeBD.getSupportedFormats === 'function'
+                ? await NativeBD.getSupportedFormats()
+                : [];
+            const usable = TARGET_FORMATS.filter((f) => supported.includes(f));
+            if (usable.includes('qr_code')) {
+                return {
+                    detector: new NativeBD({ formats: usable }),
+                    engine: 'native',
+                };
+            }
+        } catch {
+            // Fall through to WASM engine
+        }
+    }
+
+    ensureZXingPrepared();
+    const detector = new BarcodeDetectorPonyfill({
+        formats: [...TARGET_FORMATS] as any,
+    });
+    return { detector: detector as unknown as BarcodeDetectorLike, engine: 'wasm' };
+}
+
+/** Pick the barcode closest to the center of the camera frame (AppSheet-style reticle targeting) */
+function pickCenterBarcode(
+    barcodes: DetectedBarcodeLike[],
+    frameWidth: number,
+    frameHeight: number
+): DetectedBarcodeLike | null {
+    const valid = barcodes.filter((b) => b.rawValue && b.rawValue.trim().length > 0);
+    if (valid.length === 0) return null;
+    if (valid.length === 1) return valid[0];
+
+    const cx = frameWidth / 2;
+    const cy = frameHeight / 2;
+    let best = valid[0];
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    for (const item of valid) {
+        let bx = cx;
+        let by = cy;
+        if (item.boundingBox) {
+            bx = item.boundingBox.x + item.boundingBox.width / 2;
+            by = item.boundingBox.y + item.boundingBox.height / 2;
+        } else if (item.cornerPoints && item.cornerPoints.length > 0) {
+            bx = item.cornerPoints.reduce((s, p) => s + p.x, 0) / item.cornerPoints.length;
+            by = item.cornerPoints.reduce((s, p) => s + p.y, 0) / item.cornerPoints.length;
+        }
+        const dist = Math.hypot(bx - cx, by - cy);
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = item;
+        }
+    }
+    return best;
+}
+
+const QRScanner = ({
+    onScanSuccess,
+    onScanFailure,
+    height = 400,
+    continuous = false,
+    scannedCount = 0,
+}: QRScannerProps) => {
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+    const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+    const trackRef = useRef<MediaStreamTrack | null>(null);
+    const rafRef = useRef<number | null>(null);
+    const isDetectingRef = useRef(false);
+    const boxTimeoutRef = useRef<number | null>(null);
+
+    const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([]);
     const [selectedCameraId, setSelectedCameraId] = useState<string>('');
     const [userSelectedCamera, setUserSelectedCamera] = useState(false);
     const [isScanning, setIsScanning] = useState(false);
+    const [engineName, setEngineName] = useState<'native' | 'wasm' | null>(null);
     const [isTorchOn, setIsTorchOn] = useState(false);
     const [hasTorch, setHasTorch] = useState(false);
     const [zoom, setZoom] = useState(1);
-    const [capabilities, setCapabilities] = useState<any>(null);
+    const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
-    // Flash green overlay on successful scan
+    const [retryKey, setRetryKey] = useState(0);
+
+    // Instant visual feedback
     const [flashSuccess, setFlashSuccess] = useState(false);
     const [lastScannedCode, setLastScannedCode] = useState<string>('');
+    const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
 
-    // De-bouncing — keep refs stable across re-renders
+    // Debounce refs — ultra-responsive AppSheet-like cooldowns
     const lastScanRef = useRef<string>('');
     const lastScanTimeRef = useRef<number>(0);
     const scanLockedRef = useRef(false);
-    // Keep callback ref fresh so the scanner never needs to restart on prop change
-    const onScanSuccessRef = useRef(onScanSuccess);
-    useEffect(() => { onScanSuccessRef.current = onScanSuccess; }, [onScanSuccess]);
-    const continuousRef = useRef(continuous);
-    useEffect(() => { continuousRef.current = continuous; }, [continuous]);
 
-    // Retry counter — incrementing it triggers a re-run of the init effect
-    const [retryKey, setRetryKey] = useState(0);
-    // True once Html5Qrcode instance is created and browser supports camera (even if iOS hides deviceId before permission)
-    const [scannerReady, setScannerReady] = useState(false);
-    // Track tap-to-focus state for UI feedback
-    const [isFocusing, setIsFocusing] = useState(false);
+    const onScanSuccessRef = useRef(onScanSuccess);
+    useEffect(() => {
+        onScanSuccessRef.current = onScanSuccess;
+    }, [onScanSuccess]);
+
+    const onScanFailureRef = useRef(onScanFailure);
+    useEffect(() => {
+        onScanFailureRef.current = onScanFailure;
+    }, [onScanFailure]);
+
+    const continuousRef = useRef(continuous);
+    useEffect(() => {
+        continuousRef.current = continuous;
+    }, [continuous]);
+
     // Pinch-to-zoom refs
     const pinchStartDistRef = useRef<number | null>(null);
     const pinchStartZoomRef = useRef<number>(1);
     const lastPinchApplyRef = useRef<number>(0);
 
-    // Initialization Effect
-    useEffect(() => {
-        let isMounted = true;
-        let scannerInstance: Html5Qrcode | null = null;
+    const clearOverlayBox = useCallback(() => {
+        const canvas = overlayCanvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }, []);
 
-        // Destroy any previous scanner instance cleanly before reinitialising
-        if (scannerRef.current) {
-            const prev = scannerRef.current;
-            scannerRef.current = null;
-            (prev.isScanning ? prev.stop() : Promise.resolve())
-                .then(() => { try { prev.clear(); } catch (_) {} })
-                .catch(() => { try { prev.clear(); } catch (_) {} });
-        }
+    const drawDetectedBox = useCallback(
+        (barcode: DetectedBarcodeLike, sourceW: number, sourceH: number) => {
+            const canvas = overlayCanvasRef.current;
+            const video = videoRef.current;
+            if (!canvas || !video || !sourceW || !sourceH) return;
 
-        setLoading(true);
-        setError(null);
-        setIsScanning(false);
-        setScannerReady(false);
-        setCameras([]);
-        setSelectedCameraId('');
-        setUserSelectedCamera(false);
+            const displayW = video.clientWidth;
+            const displayH = video.clientHeight;
+            if (!displayW || !displayH) return;
 
-        const initScanner = async () => {
-            let waitCount = 0;
-            while (isMounted && !document.getElementById(regionId) && waitCount < 20) {
-                await new Promise(resolve => setTimeout(resolve, 50));
-                waitCount++;
+            if (canvas.width !== displayW || canvas.height !== displayH) {
+                canvas.width = displayW;
+                canvas.height = displayH;
+            }
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.clearRect(0, 0, displayW, displayH);
+
+            // Map source coordinates to object-fit: cover display coordinates
+            const scale = Math.max(displayW / sourceW, displayH / sourceH);
+            const offsetX = (displayW - sourceW * scale) / 2;
+            const offsetY = (displayH - sourceH * scale) / 2;
+
+            ctx.strokeStyle = '#22c55e';
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+            ctx.lineWidth = 3.5;
+            ctx.lineJoin = 'round';
+
+            if (barcode.cornerPoints && barcode.cornerPoints.length >= 4) {
+                ctx.beginPath();
+                barcode.cornerPoints.forEach((pt, idx) => {
+                    const x = pt.x * scale + offsetX;
+                    const y = pt.y * scale + offsetY;
+                    if (idx === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (barcode.boundingBox) {
+                const { x, y, width, height: h } = barcode.boundingBox;
+                const dx = x * scale + offsetX;
+                const dy = y * scale + offsetY;
+                const dw = width * scale;
+                const dh = h * scale;
+                ctx.fillRect(dx, dy, dw, dh);
+                ctx.strokeRect(dx, dy, dw, dh);
             }
 
-            if (!isMounted || !document.getElementById(regionId)) return;
+            if (boxTimeoutRef.current) window.clearTimeout(boxTimeoutRef.current);
+            boxTimeoutRef.current = window.setTimeout(clearOverlayBox, 380);
+        },
+        [clearOverlayBox]
+    );
+
+    const handleDecoded = useCallback(
+        (barcode: DetectedBarcodeLike, sourceW: number, sourceH: number) => {
+            const decodedText = barcode.rawValue.trim();
+            if (!decodedText) return;
+
+            const now = Date.now();
+            const isContinuous = continuousRef.current;
+            // AppSheet-grade responsiveness:
+            // - Different code in continuous mode: 180ms (up to 5+ scans/sec!)
+            // - Same code in continuous mode: 1200ms (prevents accidental double-scan)
+            const sameCodeCooldown = isContinuous ? 1200 : 1800;
+            const diffCodeCooldown = isContinuous ? 180 : 450;
+
+            if (scanLockedRef.current) return;
+            const isSameCode = decodedText === lastScanRef.current;
+            const elapsed = now - lastScanTimeRef.current;
+            if (isSameCode && elapsed < sameCodeCooldown) return;
+            if (!isSameCode && elapsed < diffCodeCooldown) return;
+
+            scanLockedRef.current = true;
+            lastScanRef.current = decodedText;
+            lastScanTimeRef.current = now;
+
+            // Highlight exact barcode polygon on screen
+            drawDetectedBox(barcode, sourceW, sourceH);
+
+            // Crisp audio + short snappy haptic feedback (like native scanner)
+            playBeep(1600, 85);
+            if (window.navigator?.vibrate) window.navigator.vibrate(45);
+
+            // Brief unobtrusive toast badge
+            setFlashSuccess(true);
+            setLastScannedCode(decodedText.length > 32 ? decodedText.slice(0, 30) + '…' : decodedText);
+            window.setTimeout(() => setFlashSuccess(false), 480);
+
+            onScanSuccessRef.current(decodedText);
+
+            window.setTimeout(
+                () => {
+                    scanLockedRef.current = false;
+                },
+                isContinuous ? 160 : 450
+            );
+        },
+        [drawDetectedBox]
+    );
+
+    const applyZoomValue = useCallback(async (z: number) => {
+        const clamped = zoomRange
+            ? Math.min(zoomRange.max, Math.max(zoomRange.min, Number(z.toFixed(2))))
+            : z;
+        setZoom(clamped);
+        const track = trackRef.current;
+        if (!track) return;
+        try {
+            await track.applyConstraints({
+                advanced: [{ zoom: clamped } as any],
+            });
+        } catch {
+            // Ignore unsupported zoom constraint errors
+        }
+    }, [zoomRange]);
+
+    const stopCurrentStream = useCallback(() => {
+        if (rafRef.current !== null) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+        }
+        isDetectingRef.current = false;
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((t) => {
+                try {
+                    t.stop();
+                } catch {
+                    // ignore
+                }
+            });
+            streamRef.current = null;
+        }
+        trackRef.current = null;
+        if (videoRef.current) {
+            videoRef.current.srcObject = null;
+        }
+    }, []);
+
+    // Main camera + detection loop lifecycle
+    const activeCameraId = userSelectedCamera ? selectedCameraId : '';
+    useEffect(() => {
+        let isMounted = true;
+        let detector: BarcodeDetectorLike | null = null;
+        let engine: 'native' | 'wasm' = 'wasm';
+
+        const startScanner = async () => {
+            stopCurrentStream();
+            setLoading(true);
+            setError(null);
+            setIsScanning(false);
+            setIsTorchOn(false);
+            setHasTorch(false);
+            setZoomRange(null);
 
             try {
-                const SUPPORTED_FORMATS: Html5QrcodeSupportedFormats[] = [
-                    Html5QrcodeSupportedFormats.QR_CODE,
-                    Html5QrcodeSupportedFormats.DATA_MATRIX,
-                    Html5QrcodeSupportedFormats.PDF_417,
-                    Html5QrcodeSupportedFormats.CODE_128,
-                    Html5QrcodeSupportedFormats.EAN_13,
-                    Html5QrcodeSupportedFormats.EAN_8,
-                ];
-
-                scannerInstance = new Html5Qrcode(regionId, {
-                    formatsToSupport: SUPPORTED_FORMATS,
-                    experimentalFeatures: {
-                        useBarCodeDetectorIfSupported: true
-                    },
-                    verbose: false
-                });
-                scannerRef.current = scannerInstance;
-
                 if (!window.isSecureContext) {
                     throw new Error('Camera chỉ hoạt động trên HTTPS. Hãy mở ứng dụng qua https://');
                 }
-                if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices.enumerateDevices) {
-                    throw new Error('Trình duyệt không hỗ trợ camera. Hãy dùng Chrome/Edge qua HTTPS.');
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    throw new Error('Trình duyệt không hỗ trợ camera. Hãy dùng Chrome/Safari qua HTTPS.');
                 }
 
-                // Do not open a separate permission stream here. On a number of
-                // Android devices the stopped probe remains locked briefly, which
-                // makes the immediately-following scanner start fail. The scanner
-                // itself requests permission when it opens its single video stream.
-                // iOS Safari returns deviceId: "" until camera permission is granted.
-                // Filter out empty deviceIds for the dropdown, but still mark scannerReady = true
-                // so start() can run using facingMode and trigger the permission prompt.
-                const devices = (await navigator.mediaDevices.enumerateDevices())
-                    .filter((device) => device.kind === 'videoinput')
-                    .map((device) => ({ id: device.deviceId, label: device.label }));
+                // Start detector initialization IN PARALLEL with camera stream opening!
+                const detectorPromise = createFastDetector();
 
+                // Fast camera acquisition: request rear camera at optimal HD resolution
+                const constraintsList: MediaStreamConstraints[] = activeCameraId
+                    ? [
+                          {
+                              audio: false,
+                              video: {
+                                  deviceId: { exact: activeCameraId },
+                                  width: { ideal: 1920 },
+                                  height: { ideal: 1080 },
+                                  frameRate: { ideal: 30 },
+                              },
+                          },
+                          { audio: false, video: { deviceId: { exact: activeCameraId } } },
+                      ]
+                    : [
+                          {
+                              audio: false,
+                              video: {
+                                  facingMode: { ideal: 'environment' },
+                                  width: { ideal: 1920 },
+                                  height: { ideal: 1080 },
+                                  frameRate: { ideal: 30 },
+                              },
+                          },
+                          {
+                              audio: false,
+                              video: { facingMode: 'environment' },
+                          },
+                          { audio: false, video: true },
+                      ];
+
+                let stream: MediaStream | null = null;
+                let lastErr: unknown = null;
+                for (const c of constraintsList) {
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia(c);
+                        break;
+                    } catch (e) {
+                        lastErr = e;
+                    }
+                }
+
+                if (!stream) {
+                    throw lastErr || new Error('Không thể khởi động camera.');
+                }
+
+                if (!isMounted) {
+                    stream.getTracks().forEach((t) => t.stop());
+                    return;
+                }
+
+                streamRef.current = stream;
+                const videoTrack = stream.getVideoTracks()[0] || null;
+                trackRef.current = videoTrack;
+
+                const video = videoRef.current;
+                if (!video) return;
+                video.srcObject = stream;
+                video.setAttribute('playsinline', 'true');
+                video.setAttribute('webkit-playsinline', 'true');
+                video.muted = true;
+                video.autoplay = true;
+                await video.play().catch(() => {});
+
+                // Wait for detector to be ready
+                const created = await detectorPromise;
                 if (!isMounted) return;
+                detector = created.detector;
+                engine = created.engine;
+                setEngineName(engine);
 
-                const validDevices = devices.filter((d) => Boolean(d.id));
-                if (validDevices.length > 0) {
-                    setCameras(validDevices);
-                    const backCamera = validDevices.find(d => {
-                        const lbl = d.label.toLowerCase();
-                        return lbl.includes('back') ||
-                               lbl.includes('sau') ||
-                               lbl.includes('environment') ||
-                               lbl.includes('rear');
-                    });
-                    setSelectedCameraId(backCamera ? backCamera.id : validDevices[0].id);
+                // Configure continuous autofocus / exposure / capabilities
+                if (videoTrack) {
+                    try {
+                        const caps = (videoTrack.getCapabilities?.() ?? {}) as any;
+                        setHasTorch(Boolean(caps?.torch));
+                        if (caps?.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+                            setZoomRange({
+                                min: caps.zoom.min,
+                                max: Math.min(caps.zoom.max, 6),
+                                step: caps.zoom.step || 0.1,
+                            });
+                            setZoom(caps.zoom.min);
+                        }
+                        const adv: Record<string, any> = {};
+                        if (Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous')) {
+                            adv.focusMode = 'continuous';
+                        }
+                        if (Array.isArray(caps?.exposureMode) && caps.exposureMode.includes('continuous')) {
+                            adv.exposureMode = 'continuous';
+                        }
+                        if (Array.isArray(caps?.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
+                            adv.whiteBalanceMode = 'continuous';
+                        }
+                        if (Object.keys(adv).length > 0) {
+                            await videoTrack.applyConstraints({ advanced: [adv as any] }).catch(() => {});
+                        }
+                    } catch {
+                        // Safe no-op on browsers that don't expose getCapabilities (e.g. older iOS)
+                    }
                 }
 
-                // Always allow starting via facingMode even if enumerateDevices returned 0 or empty deviceIds
-                setScannerReady(true);
-                setError(null);
+                // Populate camera list in background (permission is now granted so labels are visible)
+                navigator.mediaDevices
+                    .enumerateDevices()
+                    .then((devices) => {
+                        if (!isMounted) return;
+                        const videoInputs = devices
+                            .filter((d) => d.kind === 'videoinput' && Boolean(d.deviceId))
+                            .map((d, idx) => ({ id: d.deviceId, label: d.label || `Camera ${idx + 1}` }));
+                        if (videoInputs.length > 0) {
+                            setCameras(videoInputs);
+                            if (!userSelectedCamera) {
+                                const currentDeviceId = videoTrack?.getSettings?.().deviceId;
+                                const matched =
+                                    videoInputs.find((d) => d.id === currentDeviceId) ||
+                                    videoInputs.find((d) => /back|sau|environment|rear/i.test(d.label)) ||
+                                    videoInputs[0];
+                                if (matched) setSelectedCameraId(matched.id);
+                            }
+                        }
+                    })
+                    .catch(() => {});
+
                 setLoading(false);
+                setIsScanning(true);
+
+                // Prepare reusable offscreen canvas for WASM fallback
+                if (!offscreenCanvasRef.current) {
+                    offscreenCanvasRef.current = document.createElement('canvas');
+                }
+
+                // High-frequency requestAnimationFrame detection loop
+                const scanFrame = () => {
+                    if (!isMounted) return;
+                    rafRef.current = requestAnimationFrame(scanFrame);
+
+                    if (isDetectingRef.current || !detector || !videoRef.current) return;
+                    const vid = videoRef.current;
+                    if (vid.readyState < 2 || vid.videoWidth === 0 || vid.videoHeight === 0) return;
+
+                    isDetectingRef.current = true;
+
+                    const runDetect = async () => {
+                        try {
+                            if (engine === 'native') {
+                                // Native MLKit / Vision: zero-copy direct video detection!
+                                const results = await detector!.detect(vid);
+                                if (results && results.length > 0) {
+                                    const chosen = pickCenterBarcode(results, vid.videoWidth, vid.videoHeight);
+                                    if (chosen) handleDecoded(chosen, vid.videoWidth, vid.videoHeight);
+                                }
+                            } else {
+                                // ZXing-C++ WASM: downscale huge 4K/1080p frames to max 960px longest edge
+                                // for blazing ~25-40ms decode while keeping 27-serial dense QRs razor sharp
+                                const canvas = offscreenCanvasRef.current!;
+                                const maxDim = 960;
+                                const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
+                                const targetW = Math.round(vid.videoWidth * scale);
+                                const targetH = Math.round(vid.videoHeight * scale);
+                                if (canvas.width !== targetW || canvas.height !== targetH) {
+                                    canvas.width = targetW;
+                                    canvas.height = targetH;
+                                }
+                                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                                if (ctx) {
+                                    ctx.drawImage(vid, 0, 0, targetW, targetH);
+                                    const results = await detector!.detect(canvas);
+                                    if (results && results.length > 0) {
+                                        const chosen = pickCenterBarcode(results, targetW, targetH);
+                                        if (chosen) handleDecoded(chosen, targetW, targetH);
+                                    }
+                                }
+                            }
+                        } catch {
+                            // Ignore transient frame decode errors
+                        } finally {
+                            isDetectingRef.current = false;
+                        }
+                    };
+
+                    void runDetect();
+                };
+
+                rafRef.current = requestAnimationFrame(scanFrame);
             } catch (err: any) {
-                console.error('Error initializing scanner', err);
+                console.error('Failed to start fast scanner', err);
                 if (isMounted) {
                     setError(getCameraErrorMessage(err));
                     setLoading(false);
+                    setIsScanning(false);
+                    onScanFailureRef.current?.(err);
                 }
             }
         };
 
-        initScanner();
+        void startScanner();
 
         return () => {
             isMounted = false;
-            if (scannerInstance && scannerInstance.isScanning) {
-                scannerInstance.stop().then(() => { try { scannerInstance?.clear(); } catch(_) {} }).catch(() => {});
-            } else if (scannerInstance) {
-                try { scannerInstance.clear(); } catch (_) {}
-            }
+            if (boxTimeoutRef.current) window.clearTimeout(boxTimeoutRef.current);
+            stopCurrentStream();
         };
-    }, [regionId, retryKey]);
+    }, [activeCameraId, retryKey, stopCurrentStream, handleDecoded, userSelectedCamera]);
 
-    // Preserve native camera zoom at startup. In-flight zoom adjustments on startup
-    // can cause the active video stream to freeze or render a black preview on iOS and Android.
-    const applyInitialZoom = useCallback(async (caps: any) => {
-        if (!caps?.zoom) return;
-        const minZoom = caps.zoom.min ?? 1;
-        setZoom(minZoom);
-    }, []);
-
-    // Tap-to-focus: trigger a brief manual focus then return to continuous
-    const handleTapFocus = useCallback(async (e: React.TouchEvent | React.MouseEvent) => {
-        if (!scannerRef.current || !isScanning) return;
-        const scanner = scannerRef.current as any;
-        setIsFocusing(true);
+    const toggleTorch = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+        const track = trackRef.current;
+        if (!track || !hasTorch) return;
         try {
-            const videoEl = document.getElementById(regionId)?.querySelector('video');
-            if (videoEl && 'getVideoTracks' in (videoEl.srcObject ?? {})) {
-                const track = (videoEl.srcObject as MediaStream).getVideoTracks()[0];
-                if (track) {
-                    // Compute tap point as a [0,1] relative coordinate
-                    const rect = videoEl.getBoundingClientRect();
-                    const clientX = 'touches' in e.nativeEvent
-                        ? (e as React.TouchEvent).touches[0].clientX
-                        : (e as React.MouseEvent).clientX;
-                    const clientY = 'touches' in e.nativeEvent
-                        ? (e as React.TouchEvent).touches[0].clientY
-                        : (e as React.MouseEvent).clientY;
-                    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-                    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-                    const pointOfInterest = [{ x, y, weight: 1 }];
-                    // Set manual focus at tap point, then revert to continuous after 1.5s
-                    await track.applyConstraints({
-                        advanced: [{ focusMode: 'manual', pointsOfInterest: pointOfInterest } as any]
-                    }).catch(() => {});
-                    setTimeout(async () => {
-                        await track.applyConstraints({
-                            advanced: [{ focusMode: 'continuous' } as any]
-                        }).catch(() => {});
-                        setIsFocusing(false);
-                    }, 1500);
-                    return;
-                }
-            }
-            // Fallback: just toggle focusMode via applyVideoConstraints
-            await scanner.applyVideoConstraints?.({
-                advanced: [{ focusMode: 'manual' }]
-            }).catch(() => {});
-            setTimeout(async () => {
-                await scanner.applyVideoConstraints?.({
-                    advanced: [{ focusMode: 'continuous' }]
-                }).catch(() => {});
-                setIsFocusing(false);
-            }, 1500);
-        } catch {
-            setIsFocusing(false);
+            const next = !isTorchOn;
+            await track.applyConstraints({ advanced: [{ torch: next } as any] });
+            setIsTorchOn(next);
+        } catch (err) {
+            console.error('Toggle torch failed', err);
         }
-    }, [isScanning, regionId]);
+    };
 
-    // Shared decode handler — always reads from refs, never stale
-    const handleDecoded = useCallback((decodedText: string) => {
-        const now = Date.now();
-        const isContinuous = continuousRef.current;
-        // In continuous mode: same code waits 1.5s, different code only 400ms
-        // In single mode: same code 2s, different 600ms
-        const sameCodeCooldown = isContinuous ? 1500 : 2000;
-        const diffCodeCooldown = isContinuous ? 400 : 600;
+    const handleCycleCamera = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (cameras.length < 2) return;
+        const idx = cameras.findIndex((c) => c.id === selectedCameraId);
+        const nextCam = cameras[(idx + 1) % cameras.length];
+        if (nextCam) {
+            setSelectedCameraId(nextCam.id);
+            setUserSelectedCamera(true);
+        }
+    };
 
-        if (scanLockedRef.current) return;
-        const isSameCode = decodedText === lastScanRef.current;
-        const elapsed = now - lastScanTimeRef.current;
-        if (isSameCode && elapsed < sameCodeCooldown) return;
-        if (!isSameCode && elapsed < diffCodeCooldown) return;
-
-        scanLockedRef.current = true;
-        lastScanRef.current = decodedText;
-        lastScanTimeRef.current = now;
-
-        // Audio + haptic feedback — double-pulse vibration is more noticeable
-        playBeep(1400, 120);
-        if (window.navigator?.vibrate) window.navigator.vibrate([80, 40, 80]);
-
-        // Visual flash feedback
-        setFlashSuccess(true);
-        setLastScannedCode(decodedText.length > 30 ? decodedText.slice(0, 28) + '…' : decodedText);
-        setTimeout(() => setFlashSuccess(false), 600);
-
-        onScanSuccessRef.current(decodedText);
-
-        // Unlock faster in continuous mode for rapid scanning
-        window.setTimeout(() => { scanLockedRef.current = false; }, isContinuous ? 350 : 600);
-    }, []);
-
-    const activeSelectedCameraId = userSelectedCamera ? selectedCameraId : '';
-
-    // Start Scanning Effect
-    useEffect(() => {
-        let isCurrent = true;
-
-        const start = async () => {
-            const scanner = scannerRef.current;
-            if (!scannerReady || !scanner || loading || error) return;
+    // Tap-to-focus with visual focus ring
+    const handleTapFocus = useCallback(
+        async (e: React.MouseEvent) => {
+            if (!isScanning || !videoRef.current || !trackRef.current) return;
+            const rect = videoRef.current.getBoundingClientRect();
+            const relX = e.clientX - rect.left;
+            const relY = e.clientY - rect.top;
+            setFocusPoint({ x: relX, y: relY });
+            window.setTimeout(() => setFocusPoint(null), 900);
 
             try {
-                if (scanner.isScanning) {
-                    await scanner.stop();
-                    setIsScanning(false);
-                }
-                setIsTorchOn(false);
-                setHasTorch(false);
-                setCapabilities(null);
-
-                // ─── Scan config ──────────────────────────────────────────────
-                // fps=30 gives 30 decode attempts/sec without overloading CPU.
-                // qrbox nearly fills the viewport so long CODE-128 barcodes
-                // (which have wide quiet zones) are captured without cropping.
-                const baseScanConfig = {
-                    fps: 30,
-                    qrbox: (viewWidth: number, viewHeight: number) => {
-                        const w = Math.floor(viewWidth * 0.95);
-                        const h = Math.floor(viewHeight * 0.85);
-                        return { width: w, height: h };
-                    },
-                    disableFlip: true,
-                    // Use native BarcodeDetector when available — 3-5× faster on
-                    // Android Chrome 83+ and Safari 17+ than JS fallback.
-                    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-                };
-
-                let started = false;
-                let startError: unknown;
-
-                const tryStartCamera = async (
-                    cameraIdOrConfig: string | MediaTrackConstraints,
-                    videoConstraints?: MediaTrackConstraints
-                ) => {
-                    try {
-                        const config = videoConstraints
-                            ? { ...baseScanConfig, videoConstraints }
-                            : baseScanConfig;
-                        await scanner.start(cameraIdOrConfig as any, config as any, handleDecoded, () => {});
-                        return true;
-                    } catch (err) {
-                        startError = err;
-                        console.warn('Camera start attempt failed for config', { cameraIdOrConfig, videoConstraints }, err);
-                        return false;
-                    }
-                };
-
-                const ensureVideoPlaying = () => {
-                    const el = document.getElementById(regionId);
-                    if (!el) return;
-                    const video = el.querySelector('video');
-                    if (video) {
-                        video.setAttribute('playsinline', 'true');
-                        video.setAttribute('webkit-playsinline', 'true');
-                        video.setAttribute('autoplay', 'true');
-                        video.setAttribute('muted', 'true');
-                        video.style.width = '100%';
-                        video.style.height = '100%';
-                        video.style.objectFit = 'cover';
-                        if (video.paused) {
-                            video.play().catch(() => {});
-                        }
-                    }
-                };
-
-                const hdSize: MediaTrackConstraints = {
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 },
-                };
-
-                // Priority 1: User explicitly picked a camera from the dropdown
-                if (userSelectedCamera && selectedCameraId) {
-                    started = await tryStartCamera(selectedCameraId, {
-                        deviceId: { exact: selectedCameraId },
-                        ...hdSize,
+                const x = Math.max(0, Math.min(1, relX / rect.width));
+                const y = Math.max(0, Math.min(1, relY / rect.height));
+                await trackRef.current
+                    .applyConstraints({
+                        advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x, y }] } as any],
+                    })
+                    .catch(async () => {
+                        await trackRef.current?.applyConstraints({
+                            advanced: [{ focusMode: 'continuous' } as any],
+                        });
                     });
-                    if (!started) {
-                        started = await tryStartCamera(selectedCameraId);
-                    }
-                }
-
-                // Priority 2: Exact rear camera with Full HD (forces main rear lens on iOS/Android)
-                if (!started) {
-                    started = await tryStartCamera(
-                        { facingMode: { exact: 'environment' } },
-                        { facingMode: { exact: 'environment' }, ...hdSize }
-                    );
-                }
-
-                // Priority 3: Ideal rear camera with Full HD
-                if (!started) {
-                    started = await tryStartCamera(
-                        { facingMode: 'environment' },
-                        { facingMode: 'environment', ...hdSize }
-                    );
-                }
-
-                // Priority 4: Standard rear-camera facingMode without HD constraint (older devices)
-                if (!started) {
-                    started = await tryStartCamera({ facingMode: 'environment' });
-                }
-
-                // Priority 5: Fallback to user camera ("user" for laptop / front webcam)
-                if (!started) {
-                    started = await tryStartCamera({ facingMode: 'user' });
-                }
-
-                // Priority 6: Fallback to the FIRST detected camera (Camera 0 is primary)
-                if (!started && cameras.length > 0) {
-                    started = await tryStartCamera(cameras[0].id);
-                }
-
-                // Priority 7: Fallback to selectedCameraId if set
-                if (!started && selectedCameraId) {
-                    started = await tryStartCamera(selectedCameraId);
-                }
-
-                if (!started) {
-                    throw startError || new Error('Không thể khởi động camera.');
-                }
-
-                ensureVideoPlaying();
-                setTimeout(ensureVideoPlaying, 250);
-
-                if (isCurrent) {
-                    setIsScanning(true);
-                    setError(null);
-                    setTimeout(async () => {
-                        if (!isCurrent) return;
-                        try {
-                            ensureVideoPlaying();
-                            // Refresh camera list now that permissions are active to display proper labels
-                            const updatedDevices = (await navigator.mediaDevices.enumerateDevices())
-                                .filter((device) => device.kind === 'videoinput' && Boolean(device.deviceId))
-                                .map((device) => ({ id: device.deviceId, label: device.label }));
-                            if (updatedDevices.length > 0) {
-                                setCameras(updatedDevices);
-                                if (!userSelectedCamera) {
-                                    const backCam = updatedDevices.find(d => {
-                                        const lbl = d.label.toLowerCase();
-                                        return lbl.includes('back') || lbl.includes('sau') || lbl.includes('environment') || lbl.includes('rear');
-                                    });
-                                    setSelectedCameraId(backCam ? backCam.id : updatedDevices[0].id);
-                                }
-                            }
-                            const caps = (scanner as any).getRunningTrackCameraCapabilities();
-                            setCapabilities(caps);
-                            setHasTorch(!!caps?.torch);
-                            await applyInitialZoom(caps);
-
-                            // Request continuous autofocus when supported (safe no-op on iOS Safari)
-                            const videoEl = document.getElementById(regionId)?.querySelector('video');
-                            const track = videoEl?.srcObject && 'getVideoTracks' in videoEl.srcObject
-                                ? (videoEl.srcObject as MediaStream).getVideoTracks()[0]
-                                : null;
-                            if (track) {
-                                await track.applyConstraints({
-                                    advanced: [{ focusMode: 'continuous' } as any],
-                                }).catch(() => {});
-                            }
-                        } catch { setHasTorch(false); }
-                    }, 500);
-                }
-            } catch (err: any) {
-                console.error('Failed to start scanner', err);
-                if (isCurrent) {
-                    setError(getCameraErrorMessage(err));
-                    setIsScanning(false);
-                    if (onScanFailure) onScanFailure(err);
-                }
+            } catch {
+                // ignore
             }
-        };
+        },
+        [isScanning]
+    );
 
-        const timer = setTimeout(() => {
-            if (isCurrent) start();
-        }, 300);
-
-        return () => {
-            isCurrent = false;
-            clearTimeout(timer);
-        };
-    }, [scannerReady, activeSelectedCameraId, loading, error, handleDecoded, applyInitialZoom]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const handleRetry = () => {
-        // Increment retryKey to re-trigger the initialization effect
-        setRetryKey(k => k + 1);
-    };
-
-    const toggleTorch = async () => {
-        if (!scannerRef.current || !hasTorch) return;
-        try {
-            await (scannerRef.current as any).applyVideoConstraints({
-                advanced: [{ torch: !isTorchOn }]
-            });
-            setIsTorchOn(!isTorchOn);
-        } catch (e) { console.error("Toggle torch failed", e); }
-    };
-
-    const applyZoomValue = useCallback(async (z: number) => {
-        setZoom(z);
-        if (scannerRef.current && (scannerRef.current as any).applyVideoConstraints) {
-            try {
-                await (scannerRef.current as any).applyVideoConstraints({
-                    advanced: [{ zoom: z }]
-                });
-            } catch (e) { console.error("Apply zoom failed", e); }
-        }
-    }, []);
-
-    const handleZoom = async (_event: Event, newValue: number | number[]) => {
-        await applyZoomValue(newValue as number);
-    };
-
-    const getTouchDistance = (touches: React.TouchList) => {
-        const dx = touches[0].clientX - touches[1].clientX;
-        const dy = touches[0].clientY - touches[1].clientY;
-        return Math.hypot(dx, dy);
-    };
+    // Pinch-to-zoom gestures
+    const getTouchDistance = (touches: React.TouchList) =>
+        Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
 
     const handleTouchStart = (e: React.TouchEvent) => {
-        if (e.touches.length === 2 && capabilities?.zoom) {
+        if (e.touches.length === 2 && zoomRange) {
             pinchStartDistRef.current = getTouchDistance(e.touches);
             pinchStartZoomRef.current = zoom;
         }
     };
 
     const handleTouchMove = (e: React.TouchEvent) => {
-        if (e.touches.length === 2 && pinchStartDistRef.current !== null && capabilities?.zoom) {
+        if (e.touches.length === 2 && pinchStartDistRef.current !== null && zoomRange) {
             const dist = getTouchDistance(e.touches);
             const scale = dist / pinchStartDistRef.current;
-            const minZ = capabilities.zoom.min ?? 1;
-            const maxZ = capabilities.zoom.max ?? 5;
-            const nextZoom = Math.min(maxZ, Math.max(minZ, Number((pinchStartZoomRef.current * scale).toFixed(2))));
+            const nextZoom = Math.min(
+                zoomRange.max,
+                Math.max(zoomRange.min, Number((pinchStartZoomRef.current * scale).toFixed(2)))
+            );
             setZoom(nextZoom);
-
             const now = Date.now();
-            if (now - lastPinchApplyRef.current > 80) {
+            if (now - lastPinchApplyRef.current > 60) {
                 lastPinchApplyRef.current = now;
-                applyZoomValue(nextZoom);
+                void applyZoomValue(nextZoom);
             }
         }
     };
@@ -545,9 +691,14 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
     const handleTouchEnd = () => {
         if (pinchStartDistRef.current !== null) {
             pinchStartDistRef.current = null;
-            applyZoomValue(zoom);
+            void applyZoomValue(zoom);
         }
     };
+
+    // Quick zoom presets (1x, 1.5x, 2x) filtered by hardware range
+    const zoomPresets = zoomRange
+        ? [1, 1.5, 2].filter((z) => z >= zoomRange.min && z <= zoomRange.max)
+        : [];
 
     return (
         <Box
@@ -559,68 +710,291 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                 width: '100%',
                 position: 'relative',
                 bgcolor: '#000',
-                borderRadius: 2,
+                borderRadius: height === '100%' ? 0 : 2,
                 overflow: 'hidden',
-                minHeight: 300,
-                height: height,
-                touchAction: capabilities?.zoom ? 'none' : 'manipulation',
+                minHeight: 320,
+                height,
+                touchAction: zoomRange ? 'none' : 'manipulation',
                 cursor: isScanning ? 'crosshair' : 'default',
-                '& video': {
-                    width: '100% !important',
-                    height: '100% !important',
-                    objectFit: 'cover !important',
-                    display: 'block !important',
-                    borderRadius: '8px',
-                },
-                '& #qr-canvas-visible': {
-                    display: 'none !important',
-                }
+                userSelect: 'none',
             }}
         >
-            <div id={regionId} style={{ width: '100%', height: '100%' }} />
+            {/* Live Camera Video */}
+            <video
+                ref={videoRef}
+                playsInline
+                autoPlay
+                muted
+                style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                }}
+            />
 
+            {/* Real-time green bounding polygon overlay (AppSheet / Google Lens style) */}
+            <canvas
+                ref={overlayCanvasRef}
+                style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    pointerEvents: 'none',
+                    zIndex: 6,
+                }}
+            />
+
+            {/* Tap-to-focus ring */}
+            {focusPoint && (
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        left: focusPoint.x - 28,
+                        top: focusPoint.y - 28,
+                        width: 56,
+                        height: 56,
+                        borderRadius: '50%',
+                        border: '2px solid #38bdf8',
+                        boxShadow: '0 0 12px rgba(56, 189, 248, 0.7)',
+                        pointerEvents: 'none',
+                        zIndex: 14,
+                        animation: 'focusPulse 0.85s ease-out forwards',
+                        '@keyframes focusPulse': {
+                            '0%': { transform: 'scale(1.35)', opacity: 1 },
+                            '50%': { transform: 'scale(1)', opacity: 1 },
+                            '100%': { transform: 'scale(0.9)', opacity: 0 },
+                        },
+                    }}
+                />
+            )}
+
+            {/* Loading state */}
             {loading && (
-                <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: '#000', color: 'white', zIndex: 20 }}>
-                    <CircularProgress color="inherit" />
-                    <Typography ml={2}>Đang khởi động camera...</Typography>
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        bgcolor: '#000',
+                        color: 'white',
+                        zIndex: 20,
+                    }}
+                >
+                    <CircularProgress color="inherit" size={28} />
+                    <Typography ml={2} fontWeight={600}>
+                        Đang bật camera siêu tốc...
+                    </Typography>
                 </Box>
             )}
 
+            {/* Error state */}
             {error && (
                 <Box
                     onClick={(e) => e.stopPropagation()}
-                    sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', bgcolor: '#222', color: 'white', p: 3, zIndex: 21, textAlign: 'center' }}
+                    sx={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        bgcolor: '#111827',
+                        color: 'white',
+                        p: 3,
+                        zIndex: 21,
+                        textAlign: 'center',
+                    }}
                 >
-                    <Alert severity="error" sx={{ mb: 2, width: '100%' }}>{error}</Alert>
-                    <Button variant="contained" color="primary" startIcon={<RefreshIcon />} onClick={handleRetry}>
+                    <Alert severity="error" sx={{ mb: 2, width: '100%' }}>
+                        {error}
+                    </Alert>
+                    <Button
+                        variant="contained"
+                        color="primary"
+                        startIcon={<RefreshIcon />}
+                        onClick={() => setRetryKey((k) => k + 1)}
+                    >
                         Thử lại
                     </Button>
                 </Box>
             )}
 
-            {/* Green flash on successful scan */}
+            {/* Unobtrusive instant scan badge (does not block camera view!) */}
             {flashSuccess && (
-                <Box sx={{
-                    position: 'absolute', inset: 0, zIndex: 15,
-                    bgcolor: 'rgba(34, 197, 94, 0.25)',
-                    pointerEvents: 'none',
-                    transition: 'opacity 0.3s ease-out',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                    <Box sx={{
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5,
-                        bgcolor: 'rgba(0,0,0,0.7)', borderRadius: 3, px: 3, py: 1.5,
-                    }}>
-                        <CheckCircleIcon sx={{ color: '#22c55e', fontSize: 36 }} />
-                        <Typography sx={{ color: '#22c55e', fontWeight: 800, fontSize: '0.85rem' }}>
-                            {lastScannedCode}
-                        </Typography>
-                    </Box>
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        top: 56,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 16,
+                        pointerEvents: 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1,
+                        bgcolor: 'rgba(22, 163, 74, 0.92)',
+                        color: '#fff',
+                        px: 2,
+                        py: 0.85,
+                        borderRadius: 99,
+                        boxShadow: '0 6px 20px rgba(22, 163, 74, 0.45)',
+                        maxWidth: '90%',
+                    }}
+                >
+                    <CheckCircleIcon sx={{ fontSize: 20, flexShrink: 0 }} />
+                    <Typography sx={{ fontWeight: 800, fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {lastScannedCode}
+                    </Typography>
                 </Box>
             )}
 
             {!loading && !error && (
                 <>
+                    {/* Top floating bar: Engine badge + Flash + Camera switch */}
+                    <Box
+                        onClick={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        sx={{
+                            position: 'absolute',
+                            top: 10,
+                            left: 12,
+                            right: 12,
+                            zIndex: 12,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            pointerEvents: 'none',
+                        }}
+                    >
+                        <Box sx={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
+                            {engineName && (
+                                <Chip
+                                    icon={<BoltIcon sx={{ color: '#facc15 !important', fontSize: 16 }} />}
+                                    label={engineName === 'native' ? 'Siêu nhạy (MLKit)' : 'Siêu nhạy (WASM)'}
+                                    size="small"
+                                    sx={{
+                                        bgcolor: 'rgba(0,0,0,0.62)',
+                                        color: '#f8fafc',
+                                        fontWeight: 700,
+                                        fontSize: '0.72rem',
+                                        backdropFilter: 'blur(6px)',
+                                        border: '1px solid rgba(255,255,255,0.16)',
+                                    }}
+                                />
+                            )}
+                            {continuous && scannedCount > 0 && (
+                                <Chip
+                                    icon={<CheckCircleIcon sx={{ color: '#4ade80 !important', fontSize: 16 }} />}
+                                    label={`${scannedCount} mã`}
+                                    size="small"
+                                    sx={{
+                                        bgcolor: 'rgba(22, 163, 74, 0.85)',
+                                        color: '#fff',
+                                        fontWeight: 800,
+                                        fontSize: '0.78rem',
+                                    }}
+                                />
+                            )}
+                        </Box>
+
+                        <Stack direction="row" spacing={1} sx={{ pointerEvents: 'auto' }}>
+                            {cameras.length > 1 && (
+                                <IconButton
+                                    onClick={handleCycleCamera}
+                                    size="small"
+                                    title="Đổi camera"
+                                    sx={{
+                                        color: 'white',
+                                        bgcolor: 'rgba(0,0,0,0.58)',
+                                        backdropFilter: 'blur(6px)',
+                                        border: '1px solid rgba(255,255,255,0.18)',
+                                        '&:hover': { bgcolor: 'rgba(0,0,0,0.78)' },
+                                    }}
+                                >
+                                    <CameraswitchIcon fontSize="small" />
+                                </IconButton>
+                            )}
+                            {hasTorch && (
+                                <IconButton
+                                    onClick={toggleTorch}
+                                    size="small"
+                                    title={isTorchOn ? 'Tắt đèn flash' : 'Bật đèn flash'}
+                                    sx={{
+                                        color: isTorchOn ? '#facc15' : 'white',
+                                        bgcolor: isTorchOn ? 'rgba(250, 204, 21, 0.28)' : 'rgba(0,0,0,0.58)',
+                                        backdropFilter: 'blur(6px)',
+                                        border: isTorchOn
+                                            ? '1px solid rgba(250, 204, 21, 0.65)'
+                                            : '1px solid rgba(255,255,255,0.18)',
+                                        '&:hover': { bgcolor: isTorchOn ? 'rgba(250, 204, 21, 0.4)' : 'rgba(0,0,0,0.78)' },
+                                    }}
+                                >
+                                    {isTorchOn ? <FlashOnIcon fontSize="small" /> : <FlashOffIcon fontSize="small" />}
+                                </IconButton>
+                            )}
+                        </Stack>
+                    </Box>
+
+                    {/* AppSheet-style crisp viewfinder reticle */}
+                    {isScanning && (
+                        <Box
+                            sx={{
+                                position: 'absolute',
+                                inset: 0,
+                                pointerEvents: 'none',
+                                zIndex: 5,
+                            }}
+                        >
+                            <Box
+                                sx={{
+                                    position: 'absolute',
+                                    top: '48%',
+                                    left: '50%',
+                                    transform: 'translate(-50%, -50%)',
+                                    width: '82%',
+                                    height: '58%',
+                                    maxWidth: 440,
+                                    maxHeight: 320,
+                                    borderRadius: 3,
+                                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.34)',
+                                    transition: 'border-color 0.15s ease',
+                                    border: flashSuccess
+                                        ? '2px solid #22c55e'
+                                        : '1.5px solid rgba(255, 255, 255, 0.25)',
+                                }}
+                            >
+                                {/* 4 glowing corners */}
+                                <Box sx={{ position: 'absolute', top: -2, left: -2, width: 24, height: 24, borderColor: flashSuccess ? '#22c55e' : '#38bdf8', borderStyle: 'solid', borderWidth: '4px 0 0 4px', borderRadius: '6px 0 0 0' }} />
+                                <Box sx={{ position: 'absolute', top: -2, right: -2, width: 24, height: 24, borderColor: flashSuccess ? '#22c55e' : '#38bdf8', borderStyle: 'solid', borderWidth: '4px 4px 0 0', borderRadius: '0 6px 0 0' }} />
+                                <Box sx={{ position: 'absolute', bottom: -2, left: -2, width: 24, height: 24, borderColor: flashSuccess ? '#22c55e' : '#38bdf8', borderStyle: 'solid', borderWidth: '0 0 4px 4px', borderRadius: '0 0 0 6px' }} />
+                                <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 24, height: 24, borderColor: flashSuccess ? '#22c55e' : '#38bdf8', borderStyle: 'solid', borderWidth: '0 4px 4px 0', borderRadius: '0 0 6px 0' }} />
+
+                                {/* Laser scan line */}
+                                <Box
+                                    sx={{
+                                        width: '94%',
+                                        left: '3%',
+                                        height: '2px',
+                                        bgcolor: flashSuccess ? '#22c55e' : '#38bdf8',
+                                        position: 'absolute',
+                                        boxShadow: flashSuccess ? '0 0 12px #22c55e' : '0 0 10px #38bdf8',
+                                        animation: 'fastScanLine 1.6s infinite ease-in-out',
+                                        '@keyframes fastScanLine': {
+                                            '0%': { top: '8%', opacity: 0.4 },
+                                            '50%': { top: '90%', opacity: 1 },
+                                            '100%': { top: '8%', opacity: 0.4 },
+                                        },
+                                    }}
+                                />
+                            </Box>
+                        </Box>
+                    )}
+
+                    {/* Bottom compact controls: Quick Zoom Pills (1x / 1.5x / 2x) + Camera Dropdown */}
                     <Box
                         onClick={(e) => e.stopPropagation()}
                         onTouchStart={(e) => e.stopPropagation()}
@@ -629,197 +1003,97 @@ const QRScanner = ({ onScanSuccess, onScanFailure, height = 400, continuous = fa
                             bottom: 0,
                             left: 0,
                             right: 0,
-                            p: 2,
-                            bgcolor: 'rgba(0,0,0,0.6)',
+                            px: 1.5,
+                            py: 1.25,
+                            background: 'linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0) 100%)',
                             zIndex: 10,
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: 1
+                            alignItems: 'center',
+                            gap: 1,
                         }}
                     >
-                        {/* Scanned count badge in continuous mode */}
-                        {continuous && scannedCount > 0 && (
-                            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}>
-                                <Chip
-                                    icon={<CheckCircleIcon sx={{ color: '#22c55e !important' }} />}
-                                    label={`Đã quét: ${scannedCount} serial`}
-                                    sx={{
-                                        bgcolor: 'rgba(34, 197, 94, 0.15)',
-                                        color: '#22c55e',
-                                        fontWeight: 800,
-                                        fontSize: '0.9rem',
-                                        height: 36,
-                                        border: '1px solid rgba(34, 197, 94, 0.3)',
-                                    }}
-                                />
-                            </Box>
+                        {/* Quick zoom pills for tiny barcodes */}
+                        {zoomPresets.length > 1 && (
+                            <Stack direction="row" spacing={1}>
+                                {zoomPresets.map((preset) => {
+                                    const active = Math.abs(zoom - preset) < 0.2;
+                                    return (
+                                        <Button
+                                            key={preset}
+                                            size="small"
+                                            onClick={() => void applyZoomValue(preset)}
+                                            sx={{
+                                                minWidth: 46,
+                                                minHeight: 30,
+                                                px: 1.25,
+                                                py: 0.25,
+                                                borderRadius: 99,
+                                                fontSize: '0.78rem',
+                                                fontWeight: 800,
+                                                color: active ? '#0f172a' : '#fff',
+                                                bgcolor: active ? '#38bdf8' : 'rgba(0,0,0,0.58)',
+                                                border: '1px solid rgba(255,255,255,0.22)',
+                                                '&:hover': {
+                                                    bgcolor: active ? '#7dd3fc' : 'rgba(255,255,255,0.2)',
+                                                },
+                                            }}
+                                        >
+                                            {preset}x
+                                        </Button>
+                                    );
+                                })}
+                            </Stack>
                         )}
 
-                        {/* Zoom Slider */}
-                        {capabilities?.zoom && (
-                            <Box sx={{ display: 'flex', alignItems: 'center', px: 1, width: '100%', mb: 1 }}>
-                                <Typography variant="caption" sx={{ color: 'white', mr: 2, minWidth: 30, fontWeight: 600 }}>x{typeof zoom === 'number' ? zoom.toFixed(1) : zoom}</Typography>
-                                <Slider
-                                    value={zoom}
-                                    min={capabilities.zoom.min}
-                                    max={capabilities.zoom.max}
-                                    step={capabilities.zoom.step || 0.1}
-                                    onChange={handleZoom}
-                                    sx={{
-                                        color: '#38bdf8',
-                                        height: 4,
-                                        '& .MuiSlider-thumb': {
-                                            width: 16,
-                                            height: 16,
-                                            transition: '0.3s cubic-bezier(.47,1.64,.41,.8)',
-                                            '&:before': { boxShadow: '0 2px 12px 0 rgba(0,0,0,0.4)' },
-                                            '&:hover, &.Mui-focusVisible': { boxShadow: '0px 0px 0px 8px rgb(56 189 248 / 16%)' },
-                                            '&.Mui-active': { width: 24, height: 24 },
-                                        },
-                                        '& .MuiSlider-rail': { opacity: 0.28 },
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 1 }}>
+                            {cameras.length > 1 ? (
+                                <Select
+                                    value={selectedCameraId}
+                                    onChange={(e) => {
+                                        setSelectedCameraId(e.target.value);
+                                        setUserSelectedCamera(true);
                                     }}
-                                />
-                            </Box>
-                        )}
+                                    size="small"
+                                    sx={{
+                                        color: 'white',
+                                        '.MuiSvgIcon-root': { color: 'white' },
+                                        '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.28)' },
+                                        '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'white' },
+                                        bgcolor: 'rgba(0,0,0,0.45)',
+                                        height: 34,
+                                        borderRadius: 2,
+                                        fontSize: '0.78rem',
+                                        maxWidth: 210,
+                                    }}
+                                    variant="outlined"
+                                >
+                                    {cameras.map((cam) => (
+                                        <MenuItem key={cam.id} value={cam.id}>
+                                            {cam.label}
+                                        </MenuItem>
+                                    ))}
+                                </Select>
+                            ) : (
+                                <Box />
+                            )}
 
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                            <Box sx={{ minWidth: 150 }}>
-                                {cameras.length > 1 && (
-                                    <Select
-                                        value={selectedCameraId}
-                                        onChange={(e) => {
-                                            setSelectedCameraId(e.target.value);
-                                            setUserSelectedCamera(true);
-                                        }}
-                                        size="small"
-                                        sx={{
-                                            color: 'white',
-                                            '.MuiSvgIcon-root': { color: 'white' },
-                                            borderColor: 'rgba(255,255,255,0.3)',
-                                            '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.3)' },
-                                            '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'white' },
-                                            height: 40,
-                                            borderRadius: 2,
-                                            fontSize: '0.875rem'
-                                        }}
-                                        variant="outlined"
-                                    >
-                                        {cameras.map(cam => (
-                                            <MenuItem key={cam.id} value={cam.id}>{cam.label || `Camera ${cam.id.slice(0, 5)}...`}</MenuItem>
-                                        ))}
-                                    </Select>
-                                )}
-                            </Box>
-
-                            <Box>
-                                {hasTorch && (
-                                    <IconButton
-                                        onClick={toggleTorch}
-                                        sx={{
-                                            color: isTorchOn ? '#facc15' : 'white',
-                                            bgcolor: isTorchOn ? 'rgba(250, 204, 21, 0.2)' : 'rgba(255,255,255,0.1)',
-                                            '&:hover': { bgcolor: isTorchOn ? 'rgba(250, 204, 21, 0.3)' : 'rgba(255,255,255,0.2)' }
-                                        }}
-                                    >
-                                        {isTorchOn ? <FlashOnIcon /> : <FlashOffIcon />}
-                                    </IconButton>
-                                )}
-                            </Box>
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    color: 'rgba(255,255,255,0.82)',
+                                    fontWeight: 600,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 0.5,
+                                    fontSize: '0.72rem',
+                                }}
+                            >
+                                <CenterFocusStrongIcon sx={{ fontSize: 14, color: '#38bdf8' }} />
+                                Chạm để lấy nét
+                            </Typography>
                         </Box>
                     </Box>
-
-                    {/* Visual Guide */}
-                    {isScanning && (
-                        <Box sx={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            pointerEvents: 'none',
-                            zIndex: 1
-                        }}>
-                            <Box sx={{
-                                position: 'absolute',
-                                top: '50%',
-                                left: '50%',
-                                transform: 'translate(-50%, -50%)',
-                                width: '85%',
-                                height: '65%',
-                                maxWidth: 480,
-                                maxHeight: 360,
-                                border: '2px solid rgba(255, 255, 255, 0.3)',
-                                borderRadius: 4,
-                            }}>
-                                <Box sx={{ position: 'absolute', top: -2, left: -2, width: 20, height: 20, borderColor: '#38bdf8', borderStyle: 'solid', borderWidth: '4px 0 0 4px', borderRadius: '4px 0 0 0' }} />
-                                <Box sx={{ position: 'absolute', top: -2, right: -2, width: 20, height: 20, borderColor: '#38bdf8', borderStyle: 'solid', borderWidth: '4px 4px 0 0', borderRadius: '0 4px 0 0' }} />
-                                <Box sx={{ position: 'absolute', bottom: -2, left: -2, width: 20, height: 20, borderColor: '#38bdf8', borderStyle: 'solid', borderWidth: '0 0 4px 4px', borderRadius: '0 0 0 4px' }} />
-                                <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderColor: '#38bdf8', borderStyle: 'solid', borderWidth: '0 4px 4px 0', borderRadius: '0 0 4px 0' }} />
-
-                                <Box sx={{
-                                    width: '100%',
-                                    height: '2px',
-                                    bgcolor: '#38bdf8',
-                                    position: 'absolute',
-                                    top: '50%',
-                                    boxShadow: '0 0 8px #38bdf8',
-                                    animation: 'scan 2s infinite linear',
-                                    '@keyframes scan': {
-                                        '0%': { top: '5%', opacity: 0 },
-                                        '25%': { opacity: 1 },
-                                        '75%': { opacity: 1 },
-                                        '100%': { top: '95%', opacity: 0 }
-                                    }
-                                }} />
-                            </Box>
-                        </Box>
-                    )}
-
-                    {/* Top scanning hint & tap-to-focus indicator */}
-                    {isScanning && !flashSuccess && (
-                        <Box sx={{
-                            position: 'absolute',
-                            top: 12,
-                            left: '50%',
-                            transform: 'translateX(-50%)',
-                            zIndex: 12,
-                            pointerEvents: 'none',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: 0.5,
-                            maxWidth: '92%',
-                        }}>
-                            {isFocusing ? (
-                                <Chip
-                                    icon={<CenterFocusStrongIcon sx={{ color: '#38bdf8 !important' }} />}
-                                    label="Đang lấy nét..."
-                                    size="small"
-                                    sx={{
-                                        bgcolor: 'rgba(0,0,0,0.72)',
-                                        color: '#38bdf8',
-                                        fontWeight: 700,
-                                        fontSize: '0.78rem',
-                                    }}
-                                />
-                            ) : (
-                                <Chip
-                                    label={
-                                        continuous && scannedCount === 0
-                                            ? 'Giữ cách mã 15–20cm • Chạm để lấy nét'
-                                            : 'Giữ cách mã 15–20cm • Chạm khung để lấy nét'
-                                    }
-                                    size="small"
-                                    sx={{
-                                        bgcolor: 'rgba(0,0,0,0.58)',
-                                        color: 'rgba(255,255,255,0.92)',
-                                        fontWeight: 600,
-                                        fontSize: '0.75rem',
-                                    }}
-                                />
-                            )}
-                        </Box>
-                    )}
                 </>
             )}
         </Box>
