@@ -622,7 +622,12 @@ const EmployeeReturns = () => {
                             <Autocomplete
                                 fullWidth
                                 options={products}
-                                getOptionLabel={(option) => `${option.name} (${option.item_code}) - Tồn: ${stockMap[option.id] || 0}`}
+                                getOptionLabel={(option) => `${option.name} - Tồn: ${stockMap[option.id] || 0}`}
+                                filterOptions={(options, state) => {
+                                    const q = state.inputValue.trim().toLowerCase();
+                                    if (!q) return options;
+                                    return options.filter(o => o.name.toLowerCase().includes(q) || (o.item_code || '').toLowerCase().includes(q));
+                                }}
                                 value={products.find(p => p.id === selectedProduct) || null}
                                 onChange={(_, newValue) => setSelectedProduct(newValue?.id || null)}
                                 renderInput={(params) => <TextField {...params} label="Chọn Vật Tư / Hàng Hóa" />}

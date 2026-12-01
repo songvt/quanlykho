@@ -227,7 +227,12 @@ const OutboundForm: React.FC<OutboundFormProps> = ({ onSuccess }) => {
                     <Box display="flex" gap={1}>
                         <Autocomplete
                             fullWidth options={products}
-                            getOptionLabel={(option) => `${option.name} (${option.item_code})`}
+                            getOptionLabel={(option) => option.name}
+                            filterOptions={(options, state) => {
+                                const q = state.inputValue.trim().toLowerCase();
+                                if (!q) return options;
+                                return options.filter(o => o.name.toLowerCase().includes(q) || (o.item_code || '').toLowerCase().includes(q));
+                            }}
                             value={products.find(p => p.id === selectedProduct) || null}
                             onChange={(_, nv) => { setSelectedProduct(nv?.id || ''); setScannedSerials([]); setQuantity(1); }}
                             renderInput={(params) => <TextField {...params} label="Chọn vật tư hàng hóa" size="small" />}
