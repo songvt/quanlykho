@@ -3,8 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import { Provider } from 'react-redux';
 import { store } from './store';
-import { ThemeProvider } from '@mui/material/styles';
-import theme from './theme';
+import { ThemeModeProvider } from './contexts/ThemeModeContext';
 import { BrowserRouter } from 'react-router-dom';
 import './index.css';
 
@@ -26,11 +25,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <Provider store={store}>
-        <ThemeProvider theme={theme}>
+        <ThemeModeProvider>
           <BrowserRouter>
             <App />
           </BrowserRouter>
-        </ThemeProvider>
+        </ThemeModeProvider>
       </Provider>
     </ErrorBoundary>
   </React.StrictMode>,

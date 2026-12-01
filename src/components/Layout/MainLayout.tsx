@@ -189,11 +189,11 @@ const MainLayout: React.FC = () => {
                         borderRadius: { xs: '20px', sm: '24px' },
                         margin: { xs: 2, sm: 'auto' },
                         width: { xs: 'calc(100% - 32px)', sm: 'auto' },
-                        background: 'rgba(255, 255, 255, 0.65)',
+                        background: 'var(--bg-dialog)',
                         backdropFilter: 'blur(20px) saturate(190%)',
                         WebkitBackdropFilter: 'blur(20px) saturate(190%)',
-                        boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.08), 0 20px 40px -10px rgba(0, 0, 0, 0.15)',
-                        border: '1px solid rgba(255, 255, 255, 0.5)',
+                        boxShadow: 'var(--shadow-glass-hover)',
+                        border: '1px solid var(--border-glass)',
                         overflow: 'hidden',
                     }
                 }}

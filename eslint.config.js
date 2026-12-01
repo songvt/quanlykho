@@ -11,6 +11,7 @@ export default defineConfig([
     'node_modules',
     'quanlykhobsg',
     'scratch',
+    'scripts',
     '*.js',
     '*.cjs',
     '*.mjs',

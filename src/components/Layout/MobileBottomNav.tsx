@@ -14,17 +14,22 @@ const MobileBottomNav: React.FC = () => {
 
     const bottomNavItems = React.useMemo(() => {
         const items = [];
-        if (profile?.role === 'admin' || profile?.role === 'staff') items.push({ label: 'Dashboard', icon: <Home size={24} strokeWidth={1.5} />, path: '/' });
+        if (profile?.role === 'admin' || profile?.role === 'manager' || profile?.role === 'staff') {
+            items.push({ label: 'Dashboard', icon: <Home size={24} strokeWidth={1.5} />, path: '/' });
+        }
         if (hasPermission('inventory.view')) items.push({ label: 'Kho', icon: <Package size={24} strokeWidth={1.5} />, path: '/products' });
         
-        // The center action is mirrored by the floating scanner button, so users
-        // can discover it from both the bar label and the primary touch target.
+        // The center action is mirrored by the floating scanner button when centered,
+        // so users can discover it from both the bar label and the primary touch target.
         items.push({ label: 'Quét QR', icon: <QrCode size={24} strokeWidth={1.8} />, path: '__qr_scan__' });
         
         if (hasPermission('orders.create') || hasPermission('orders.view_own')) items.push({ label: 'Phiếu', icon: <CheckSquare size={24} strokeWidth={1.5} />, path: '/orders' });
         items.push({ label: 'Tài khoản', icon: <Users size={24} strokeWidth={1.5} />, path: '/profile' });
         return items.slice(0, 5);
     }, [profile, hasPermission]);
+
+    const qrIndex = bottomNavItems.findIndex(i => i.path === '__qr_scan__');
+    const isQrCentered = bottomNavItems.length % 2 === 1 && qrIndex === Math.floor(bottomNavItems.length / 2);
 
     const handleNavChange = (_: any, newValue: number) => {
         const path = bottomNavItems[newValue].path;
@@ -41,33 +46,35 @@ const MobileBottomNav: React.FC = () => {
 
     return (
         <>
-            {/* Floating QR Scanner Button */}
-            <IconButton
-                aria-label="Quét mã QR"
-                onClick={() => navigate('/scanner')}
-                sx={{
-                    position: 'fixed',
-                    bottom: 'calc(env(safe-area-inset-bottom, 0px) + 30px)',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    zIndex: 1400,
-                    width: 64,
-                    height: 64,
-                    borderRadius: '50%',
-                    background: 'linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-secondary) 100%)',
-                    display: { xs: 'flex', sm: 'none' },
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 8px 30px rgba(37, 99, 235, 0.4)',
-                    transition: 'transform 0.2s ease',
-                    border: '4px solid var(--bg-default)',
-                    '&:active': {
-                        transform: 'translateX(-50%) scale(0.95)',
-                    }
-                }}
-            >
-                <QrCode color="white" size={28} strokeWidth={2} />
-            </IconButton>
+            {/* Floating QR Scanner Button (only when aligned with center tab slot) */}
+            {isQrCentered && (
+                <IconButton
+                    aria-label="Quét mã QR"
+                    onClick={() => navigate('/scanner')}
+                    sx={{
+                        position: 'fixed',
+                        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 30px)',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 1400,
+                        width: 64,
+                        height: 64,
+                        borderRadius: '50%',
+                        background: 'linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-secondary) 100%)',
+                        display: { xs: 'flex', sm: 'none' },
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 8px 30px rgba(37, 99, 235, 0.4)',
+                        transition: 'transform 0.2s ease',
+                        border: '4px solid var(--bg-nav-ring)',
+                        '&:active': {
+                            transform: 'translateX(-50%) scale(0.95)',
+                        }
+                    }}
+                >
+                    <QrCode color="white" size={28} strokeWidth={2} />
+                </IconButton>
+            )}
 
             {/* Bottom Navigation Bar */}
             <Paper
@@ -77,7 +84,7 @@ const MobileBottomNav: React.FC = () => {
                     bottom: 0,
                     left: 0,
                     right: 0,
-                    width: '100vw',
+                    width: '100%',
                     display: { sm: 'none' },
                     zIndex: 1300,
                     pb: 'max(env(safe-area-inset-bottom, 0px), 6px)',

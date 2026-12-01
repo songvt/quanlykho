@@ -1,5 +1,7 @@
 import { createTheme, alpha } from '@mui/material/styles';
 
+export type ThemeMode = 'light' | 'dark';
+
 const colors = {
     primary: '#3B82F6', // --brand-primary
     primaryHover: '#6366F1', // --brand-secondary
@@ -15,8 +17,12 @@ const colors = {
     surface: '#FFFFFF',
 };
 
-const theme = createTheme({
+export const createAppTheme = (mode: ThemeMode = 'dark') => {
+    const isDark = mode === 'dark';
+
+    return createTheme({
     palette: {
+        mode,
         primary: {
             main: colors.primary,
             light: '#3b82f6',
@@ -53,19 +59,29 @@ const theme = createTheme({
             dark: '#b91c1c',
             contrastText: '#ffffff',
         },
-        background: {
-            default: '#0B0F19',
-            paper: '#0F172A',
-        },
-        text: {
-            primary: '#F8FAFC',
-            secondary: '#CBD5E1',
-        },
-        divider: 'rgba(255, 255, 255, 0.08)',
+        background: isDark
+            ? {
+                  default: '#0B0F19',
+                  paper: '#0F172A',
+              }
+            : {
+                  default: '#F1F5F9',
+                  paper: '#FFFFFF',
+              },
+        text: isDark
+            ? {
+                  primary: '#F8FAFC',
+                  secondary: '#CBD5E1',
+              }
+            : {
+                  primary: '#0F172A',
+                  secondary: '#475569',
+              },
+        divider: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.1)',
         action: {
-            hover: alpha(colors.primary, 0.05),
-            selected: alpha(colors.primary, 0.08),
-            disabledBackground: colors.slate100,
+            hover: alpha(colors.primary, 0.06),
+            selected: alpha(colors.primary, 0.1),
+            disabledBackground: isDark ? 'rgba(148, 163, 184, 0.16)' : colors.slate200,
         },
     },
     typography: {
@@ -265,12 +281,12 @@ const theme = createTheme({
         MuiDrawer: {
             styleOverrides: {
                 paper: {
-                    backgroundImage: 'linear-gradient(135deg, rgba(15, 23, 42, 0.82) 0%, rgba(30, 41, 59, 0.92) 100%), url(/login_bg_warehouse.png) !important',
-                    backgroundSize: 'cover !important',
-                    backgroundPosition: 'center !important',
+                    backgroundImage: 'var(--bg-drawer)',
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
                     backdropFilter: 'blur(24px) saturate(200%)',
                     WebkitBackdropFilter: 'blur(24px) saturate(200%)',
-                    borderRight: '1px solid rgba(255, 255, 255, 0.1) !important',
+                    borderRight: '1px solid rgba(255, 255, 255, 0.1)',
                     boxShadow: 'var(--shadow-glass)',
                 },
             },
@@ -355,7 +371,7 @@ const theme = createTheme({
                     fontSize: '0.875rem',
                     fontWeight: 500,
                     '&.MuiInputLabel-shrink': {
-                        backgroundColor: '#0F172A',
+                        backgroundColor: 'var(--bg-label-shrink)',
                         padding: '0 6px',
                     },
                 },
@@ -505,6 +521,9 @@ const theme = createTheme({
             },
         },
     },
-});
+    });
+};
+
+const theme = createAppTheme('dark');
 
 export default theme;

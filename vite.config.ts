@@ -11,6 +11,46 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['warehouse-logo.png'],
+      workbox: {
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        // Chỉ precache bộ khung cốt lõi (app shell) để tránh tải ngầm ~6.8MB thư viện nặng lúc mới mở app
+        globPatterns: [
+          'index.html',
+          'manifest.webmanifest',
+          'warehouse-logo.png',
+          'assets/index-*.{js,css}',
+          'assets/vendor-*.js',
+          'assets/ui-*.js',
+          'assets/supabase-*.js',
+        ],
+        // Các trang và thư viện nặng (exceljs, xlsx, pdf-tools, charts, scanner...) tự động cache ngay khi dùng
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/assets/') && /\.(js|css)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'app-static-chunks',
+              expiration: {
+                maxEntries: 150,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+            },
+          },
+          {
+            urlPattern: ({ request }) => request.destination === 'image',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'app-images',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+            },
+          },
+        ],
+      },
       manifest: {
         name: 'Quản Lý Kho GGS',
         short_name: 'QL Kho',
@@ -45,8 +85,12 @@ export default defineConfig(({ mode }) => ({
         manualChunks: {
           'vendor': ['react', 'react-dom', 'react-router-dom', '@reduxjs/toolkit', 'react-redux'],
           'ui': ['@mui/material', '@mui/icons-material', '@emotion/react', '@emotion/styled'],
+          'supabase': ['@supabase/supabase-js'],
+          'charts': ['recharts'],
           'exceljs': ['exceljs'],
-          'common-utils': ['file-saver', 'html5-qrcode']
+          'xlsx': ['xlsx'],
+          'pdf-tools': ['pdf-lib', 'jspdf'],
+          'scanner': ['html5-qrcode', 'jsbarcode'],
         }
       }
     }

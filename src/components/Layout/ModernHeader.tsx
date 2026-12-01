@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
     AppBar,
     Toolbar,
@@ -11,14 +11,21 @@ import {
     Divider,
     Badge,
     CircularProgress,
+    Dialog,
+    List,
+    ListItemButton,
+    ListItemText,
     InputBase,
 } from '@mui/material';
-import { Menu as MenuIcon, Bell, Search, Sun, Moon, Settings, LogOut, User, Clock3 } from 'lucide-react';
+import { Menu as MenuIcon, Bell, Search, Sun, Moon, Settings, LogOut, User, Clock3, CornerDownLeft } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import type { RootState, AppDispatch } from '../../store';
 import { logoutUser } from '../../store/slices/authSlice';
 import { GoogleSheetService } from '../../services/GoogleSheetService';
+import { useThemeMode } from '../../contexts/ThemeModeContext';
+import { usePermission } from '../../hooks/usePermission';
+import type { PermissionCode } from '../../types';
 
 interface ModernHeaderProps {
     DRAWER_WIDTH: number;
@@ -34,28 +41,135 @@ type RecentActivity = {
     performedBy: string;
 };
 
+type QuickRouteItem = {
+    title: string;
+    group: string;
+    path: string;
+    keywords: string;
+    permissions?: PermissionCode[];
+    roles?: string[];
+};
+
+const QUICK_ROUTES: QuickRouteItem[] = [
+    { title: 'Tổng quan (Dashboard)', group: 'Chính', path: '/', keywords: 'dashboard tong quan trang chu' },
+    { title: 'Danh mục hàng hóa', group: 'Kho hàng', path: '/products', keywords: 'hang hoa san pham vat tu sku ton kho', permissions: ['inventory.view', 'inventory.manage'] },
+    { title: 'Nhập kho', group: 'Kho hàng', path: '/inbound', keywords: 'nhap kho phieu nhap', permissions: ['inbound.view', 'inbound.create'] },
+    { title: 'Tra cứu nhập kho', group: 'Kho hàng', path: '/inbound-lookup', keywords: 'tra cuu nhap kho serial' },
+    { title: 'Xuất kho', group: 'Kho hàng', path: '/outbound', keywords: 'xuat kho phieu xuat ky thuat', permissions: ['outbound.view', 'outbound.create'] },
+    { title: 'Đặt hàng / Duyệt đơn', group: 'Kho hàng', path: '/orders', keywords: 'dat hang don hang duyet don', permissions: ['orders.create', 'orders.view_own', 'orders.view_all'] },
+    { title: 'Kiểm kê kho', group: 'Kiểm kê', path: '/audit', keywords: 'kiem ke kho doi soat', permissions: ['audit.view', 'audit.create'] },
+    { title: 'Sơ đồ kho / Vị trí kệ', group: 'Kiểm kê', path: '/warehouse-layout', keywords: 'so do kho ke hang vi tri', permissions: ['audit.view', 'audit.create'] },
+    { title: 'Quyết toán tháng', group: 'Báo cáo kho', path: '/monthly-settlement', keywords: 'quyet toan thang bao cao', permissions: ['audit.view', 'audit.create'] },
+    { title: 'Danh sách tài sản (TBVP / CCDC)', group: 'Tài sản', path: '/assets', keywords: 'tai san tbvp ccdc thiet bi', permissions: ['assets.view', 'assets.manage', 'assets.list_only', '*'] },
+    { title: 'Cấp phát & Bàn giao BHL', group: 'Tài sản', path: '/assets/handover-bhl', keywords: 'ban giao bao ho lao dong bhl cap phat', permissions: ['assets.view', 'assets.manage', 'assets.list_only', '*'] },
+    { title: 'Kiểm kê tài sản định kỳ', group: 'Tài sản', path: '/assets/periodic-audit', keywords: 'kiem ke tai san dinh ky' },
+    { title: 'Biên bản kiểm tra tài sản', group: 'Tài sản', path: '/assets/inspection-minutes', keywords: 'bien ban kiem tra tai san' },
+    { title: 'In tem QR tài sản', group: 'Tài sản', path: '/assets/print-qr', keywords: 'in qr tem tai san', permissions: ['assets.view', 'assets.manage', 'assets.list_only', '*'] },
+    { title: 'Tạo mã QR', group: 'Công cụ', path: '/qr-generator', keywords: 'tao ma qr code', permissions: ['qr.view'] },
+    { title: 'Tạo mã vạch (Barcode)', group: 'Công cụ', path: '/barcode-generator', keywords: 'ma vach barcode', permissions: ['qr.view'] },
+    { title: 'Quét mã QR toàn màn hình', group: 'Công cụ', path: '/scanner', keywords: 'quet qr camera scanner' },
+    { title: 'Báo cáo tổng hợp', group: 'Báo cáo', path: '/reports', keywords: 'bao cao xuat nhap ton ban giao', permissions: ['reports.view_all', 'reports.handover'] },
+    { title: 'Lịch sử thao tác', group: 'Hệ thống', path: '/action-history', keywords: 'lich su nhat ky log', roles: ['admin', 'manager'] },
+    { title: 'Danh sách nhân viên', group: 'Nhân sự', path: '/employees', keywords: 'nhan vien nhan su tai khoan', permissions: ['employees.view', 'employees.manage'] },
+    { title: 'Chấm điểm KPI', group: 'Nhân sự', path: '/kpi-grades', keywords: 'kpi cham diem vi pham', roles: ['admin', 'manager'] },
+    { title: 'Hoàn trả hàng hóa', group: 'Kho hàng', path: '/employee-returns', keywords: 'hoan tra thu hoi', permissions: ['returns.view', 'returns.create'] },
+    { title: 'Công cụ PDF', group: 'Công cụ', path: '/pdf-tools', keywords: 'pdf gop tach nen', permissions: ['pdf.view'] },
+    { title: 'Trợ lý AI', group: 'Công cụ', path: '/ai-assistant', keywords: 'ai tro ly chatbot' },
+    { title: 'Thông tin cá nhân', group: 'Tài khoản', path: '/profile', keywords: 'ho so tai khoan ca nhan' },
+    { title: 'Cài đặt hệ thống', group: 'Hệ thống', path: '/settings', keywords: 'cai dat cau hinh', permissions: ['*'] },
+];
+
+const normalizeSearch = (value: string) =>
+    value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim();
+
 const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerToggle, currentMenuText }) => {
     const dispatch = useDispatch<AppDispatch>();
     const navigate = useNavigate();
     const { profile } = useSelector((state: RootState) => state.auth);
+    const { mode: themeMode, toggleTheme } = useThemeMode();
+    const { hasAnyPermission } = usePermission();
 
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const [notificationAnchorEl, setNotificationAnchorEl] = useState<null | HTMLElement>(null);
     const [recentActivities, setRecentActivities] = useState<RecentActivity[]>([]);
     const [loadingActivities, setLoadingActivities] = useState(false);
-    const [themeMode, setThemeMode] = useState<'light' | 'dark'>(() => {
-        const savedTheme = localStorage.getItem('qlkho_theme');
-        return savedTheme === 'dark' ? 'dark' : 'light';
-    });
 
-    useEffect(() => {
-        document.documentElement.setAttribute('data-theme', themeMode);
-        localStorage.setItem('qlkho_theme', themeMode);
-    }, [themeMode]);
+    // Quick Search / Command Palette state
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [activeResultIdx, setActiveResultIdx] = useState(0);
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
 
     const formattedDate = useMemo(() => {
         return new Date().toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
     }, []);
+
+    const permittedRoutes = useMemo(() => {
+        return QUICK_ROUTES.filter((item) => {
+            if (item.roles && item.roles.length > 0) {
+                return Boolean(profile?.role && item.roles.includes(profile.role));
+            }
+            if (item.permissions && item.permissions.length > 0) {
+                return hasAnyPermission(item.permissions);
+            }
+            return true;
+        });
+    }, [profile?.role, hasAnyPermission]);
+
+    const filteredRoutes = useMemo(() => {
+        const needle = normalizeSearch(searchQuery);
+        if (!needle) return permittedRoutes.slice(0, 10);
+        return permittedRoutes.filter((item) => {
+            const haystack = normalizeSearch(`${item.title} ${item.group} ${item.keywords}`);
+            return haystack.includes(needle);
+        });
+    }, [permittedRoutes, searchQuery]);
+
+    // Global Ctrl+K / Cmd+K shortcut
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                setSearchOpen((prev) => !prev);
+                setActiveResultIdx(0);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
+    useEffect(() => {
+        if (searchOpen) {
+            const timer = setTimeout(() => searchInputRef.current?.focus(), 40);
+            return () => clearTimeout(timer);
+        }
+        setSearchQuery('');
+        setActiveResultIdx(0);
+    }, [searchOpen]);
+
+    const handleSelectRoute = (path: string) => {
+        setSearchOpen(false);
+        navigate(path);
+    };
+
+    const handleSearchKeyDown = (event: React.KeyboardEvent) => {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setActiveResultIdx((prev) => (filteredRoutes.length ? (prev + 1) % filteredRoutes.length : 0));
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setActiveResultIdx((prev) => (filteredRoutes.length ? (prev - 1 + filteredRoutes.length) % filteredRoutes.length : 0));
+        } else if (event.key === 'Enter' && filteredRoutes[activeResultIdx]) {
+            event.preventDefault();
+            handleSelectRoute(filteredRoutes[activeResultIdx].path);
+        }
+    };
 
     const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
     const handleMenuClose = () => setAnchorEl(null);
@@ -87,11 +201,7 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
         }
     };
 
-    useEffect(() => {
-        void loadRecentActivities();
-        // Refresh when the signed-in account changes, so the bell count is current on first display.
-    }, [profile?.id]);
-
+    // Lazy-load activities only when the notification menu is opened
     const handleNotificationsOpen = (event: React.MouseEvent<HTMLElement>) => {
         setNotificationAnchorEl(event.currentTarget);
         void loadRecentActivities();
@@ -105,11 +215,6 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
         handleMenuClose();
         dispatch(logoutUser());
         navigate('/login');
-    };
-
-    const toggleTheme = () => {
-        const newTheme = themeMode === 'light' ? 'dark' : 'light';
-        setThemeMode(newTheme);
     };
 
     return (
@@ -133,7 +238,7 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
                 px: { xs: 2, sm: 3 },
                 gap: 2,
             }}>
-                {/* Left Side: Mobile Hamburger & Page Title / Desktop Search */}
+                {/* Left Side: Mobile Hamburger & Page Title / Desktop Quick Search */}
                 <Box display="flex" alignItems="center" gap={2} sx={{ flex: 1, minWidth: 0 }}>
                     <IconButton
                         color="inherit"
@@ -160,29 +265,56 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
                         {currentMenuText}
                     </Typography>
 
-                    {/* Desktop Search Bar */}
-                    <Box sx={{
-                        display: { xs: 'none', sm: 'flex' },
-                        alignItems: 'center',
-                        bgcolor: 'rgba(255, 255, 255, 0.05)',
-                        borderRadius: '12px',
-                        px: 2,
-                        py: 1,
-                        width: '100%',
-                        maxWidth: 400,
-                        border: '1px solid var(--border-color)',
-                        transition: 'all 0.2s',
-                        '&:focus-within': {
-                            borderColor: 'var(--brand-primary)',
-                            boxShadow: '0 0 0 2px rgba(37,99,235,0.1)'
-                        }
-                    }}>
-                        <Search size={18} color="var(--text-secondary)" style={{ marginRight: 8 }} />
-                        <InputBase
-                            placeholder="Tìm kiếm tài sản, hàng hóa, serial..."
-                            inputProps={{ 'aria-label': 'Tìm kiếm tài sản, hàng hóa hoặc serial' }}
-                            sx={{ flex: 1, fontSize: '0.9rem', color: 'var(--text-primary)' }}
-                        />
+                    {/* Desktop Quick Search Trigger (Ctrl+K) */}
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={() => setSearchOpen(true)}
+                        aria-label="Mở tìm kiếm nhanh (Ctrl+K)"
+                        sx={{
+                            display: { xs: 'none', sm: 'flex' },
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            bgcolor: 'var(--bg-input)',
+                            borderRadius: '12px',
+                            px: 2,
+                            py: 1,
+                            width: '100%',
+                            maxWidth: 400,
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-secondary)',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            fontFamily: 'inherit',
+                            transition: 'all 0.2s',
+                            '&:hover': {
+                                borderColor: 'var(--brand-primary)',
+                                boxShadow: '0 0 0 2px rgba(59,130,246,0.12)',
+                            },
+                        }}
+                    >
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                            <Search size={18} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
+                            <Typography sx={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }} noWrap>
+                                Tìm nhanh chức năng, kho, tài sản...
+                            </Typography>
+                        </Box>
+                        <Box
+                            component="kbd"
+                            sx={{
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                px: 0.75,
+                                py: 0.25,
+                                borderRadius: '6px',
+                                border: '1px solid var(--border-color)',
+                                color: 'var(--text-secondary)',
+                                fontFamily: 'inherit',
+                                flexShrink: 0,
+                            }}
+                        >
+                            Ctrl K
+                        </Box>
                     </Box>
                 </Box>
 
@@ -191,6 +323,14 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
                     <Typography sx={{ display: { xs: 'none', md: 'block' }, color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 500 }}>
                         {formattedDate}
                     </Typography>
+
+                    <IconButton
+                        aria-label="Tìm kiếm nhanh"
+                        onClick={() => setSearchOpen(true)}
+                        sx={{ display: { xs: 'inline-flex', sm: 'none' }, color: 'var(--text-secondary)' }}
+                    >
+                        <Search size={20} />
+                    </IconButton>
 
                     <IconButton
                         aria-label={themeMode === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
@@ -212,7 +352,7 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
                         onClose={() => setNotificationAnchorEl(null)}
                         anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
                         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-                        PaperProps={{ sx: { mt: 1.5, width: { xs: 330, sm: 390 }, maxHeight: 510, borderRadius: 3, bgcolor: 'var(--bg-card)', border: '1px solid var(--border-color)' } }}
+                        PaperProps={{ sx: { mt: 1.5, width: { xs: 330, sm: 390 }, maxHeight: 510, borderRadius: 3, bgcolor: 'var(--bg-dialog)', border: '1px solid var(--border-color)' } }}
                     >
                         <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Clock3 size={18} color="var(--brand-primary)" />
@@ -265,9 +405,9 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
                                 mt: 1.5,
                                 width: 220,
                                 borderRadius: '16px',
-                                boxShadow: '0 12px 36px rgba(0,0,0,0.1)',
+                                boxShadow: 'var(--shadow-glass-hover)',
                                 border: '1px solid var(--border-color)',
-                                bgcolor: 'var(--bg-card)',
+                                bgcolor: 'var(--bg-dialog)',
                             }
                         }}
                     >
@@ -293,6 +433,78 @@ const ModernHeader: React.FC<ModernHeaderProps> = ({ DRAWER_WIDTH, handleDrawerT
                     </Menu>
                 </Box>
             </Toolbar>
+
+            {/* Quick Search / Command Palette Dialog */}
+            <Dialog
+                open={searchOpen}
+                onClose={() => setSearchOpen(false)}
+                maxWidth="sm"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: '18px',
+                        overflow: 'hidden',
+                        mt: { xs: 2, sm: 8 },
+                        alignSelf: 'flex-start',
+                    },
+                }}
+            >
+                <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, py: 1.75, gap: 1.5, borderBottom: '1px solid var(--border-color)' }}>
+                    <Search size={20} color="var(--brand-primary)" />
+                    <InputBase
+                        inputRef={searchInputRef}
+                        fullWidth
+                        value={searchQuery}
+                        onChange={(e) => {
+                            setSearchQuery(e.target.value);
+                            setActiveResultIdx(0);
+                        }}
+                        onKeyDown={handleSearchKeyDown}
+                        placeholder="Gõ tên màn hình, kho hàng, tài sản, báo cáo..."
+                        inputProps={{ 'aria-label': 'Tìm kiếm nhanh chức năng' }}
+                        sx={{
+                            fontSize: '0.95rem',
+                            color: 'var(--text-primary)',
+                            bgcolor: 'transparent !important',
+                        }}
+                    />
+                    <Typography variant="caption" sx={{ color: 'var(--text-secondary)', fontWeight: 600, flexShrink: 0 }}>
+                        ESC
+                    </Typography>
+                </Box>
+                <List sx={{ maxHeight: 380, overflowY: 'auto', py: 1, px: 1 }}>
+                    {filteredRoutes.length > 0 ? (
+                        filteredRoutes.map((item, idx) => (
+                            <ListItemButton
+                                key={item.path}
+                                selected={idx === activeResultIdx}
+                                onMouseEnter={() => setActiveResultIdx(idx)}
+                                onClick={() => handleSelectRoute(item.path)}
+                                sx={{
+                                    borderRadius: '10px',
+                                    mb: 0.5,
+                                    py: 1,
+                                    px: 1.5,
+                                }}
+                            >
+                                <ListItemText
+                                    primary={item.title}
+                                    secondary={item.group}
+                                    primaryTypographyProps={{ fontWeight: 600, fontSize: '0.9rem' }}
+                                    secondaryTypographyProps={{ fontSize: '0.75rem' }}
+                                />
+                                {idx === activeResultIdx && <CornerDownLeft size={15} color="var(--brand-primary)" />}
+                            </ListItemButton>
+                        ))
+                    ) : (
+                        <Box sx={{ py: 4, textAlign: 'center' }}>
+                            <Typography variant="body2" color="text.secondary">
+                                Không tìm thấy chức năng phù hợp với "{searchQuery}".
+                            </Typography>
+                        </Box>
+                    )}
+                </List>
+            </Dialog>
         </AppBar>
     );
 };

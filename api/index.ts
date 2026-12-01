@@ -42,8 +42,44 @@ app.use((_, res, next) => {
     next();
 });
 app.use(cors(corsOptions));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+// Vercel Free (Hobby) giới hạn request body tối đa 4.5MB.
+// Chỉ cho phép payload lớn (4.5MB) ở các route upload/OCR/import/ảnh; các route CRUD thường siết còn 1MB.
+const LARGE_PAYLOAD_PREFIXES = [
+    '/api/ocr',
+    '/api/document-summary',
+    '/api/drive_upload',
+    '/api/image-control',
+    '/api/trinhky',
+    '/api/upload_inventory_nv',
+    '/api/upload_inventory_donvi',
+    '/api/assets',
+    '/api/asset_handovers',
+    '/api/employees',
+    '/api/hr_profiles',
+    '/api/transactions',
+    '/api/audits',
+    '/api/settlement_',
+];
+const standardJsonParser = express.json({ limit: '1mb' });
+const largeJsonParser = express.json({ limit: '4.5mb' });
+const standardUrlencodedParser = express.urlencoded({ limit: '1mb', extended: true });
+const largeUrlencodedParser = express.urlencoded({ limit: '4.5mb', extended: true });
+
+app.use((req, res, next) => {
+    const isLarge = LARGE_PAYLOAD_PREFIXES.some((prefix) => req.path.startsWith(prefix));
+    return (isLarge ? largeJsonParser : standardJsonParser)(req, res, next);
+});
+app.use((req, res, next) => {
+    const isLarge = LARGE_PAYLOAD_PREFIXES.some((prefix) => req.path.startsWith(prefix));
+    return (isLarge ? largeUrlencodedParser : standardUrlencodedParser)(req, res, next);
+});
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+        return res.status(413).json({ error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép (tối đa 4.5MB trên Vercel Free).' });
+    }
+    return next(err);
+});
 app.use((req, res, next) => {
     const sessionSecret = process.env.APP_SESSION_SECRET;
     if (!sessionSecret || req.method === 'OPTIONS') return next();

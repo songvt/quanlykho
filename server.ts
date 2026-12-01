@@ -55,8 +55,42 @@ app.use((req, res, next) => {
     });
     next();
 });
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Giới hạn payload theo nhóm route: 2MB mặc định, 25MB cho các route upload/OCR/import lớn ở local
+const LARGE_PAYLOAD_PREFIXES = [
+    '/api/ocr',
+    '/api/document-summary',
+    '/api/drive_upload',
+    '/api/image-control',
+    '/api/trinhky',
+    '/api/upload_inventory_nv',
+    '/api/upload_inventory_donvi',
+    '/api/assets',
+    '/api/asset_handovers',
+    '/api/employees',
+    '/api/hr_profiles',
+    '/api/transactions',
+    '/api/audits',
+    '/api/settlement_',
+];
+const standardJsonParser = express.json({ limit: '2mb' });
+const largeJsonParser = express.json({ limit: '25mb' });
+const standardUrlencodedParser = express.urlencoded({ limit: '2mb', extended: true });
+const largeUrlencodedParser = express.urlencoded({ limit: '25mb', extended: true });
+
+app.use((req, res, next) => {
+    const isLarge = LARGE_PAYLOAD_PREFIXES.some((prefix) => req.path.startsWith(prefix));
+    return (isLarge ? largeJsonParser : standardJsonParser)(req, res, next);
+});
+app.use((req, res, next) => {
+    const isLarge = LARGE_PAYLOAD_PREFIXES.some((prefix) => req.path.startsWith(prefix));
+    return (isLarge ? largeUrlencodedParser : standardUrlencodedParser)(req, res, next);
+});
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+        return res.status(413).json({ error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.' });
+    }
+    return next(err);
+});
 app.use((req, res, next) => {
     const sessionSecret = process.env.APP_SESSION_SECRET;
     if (!sessionSecret || req.method === 'OPTIONS') return next();

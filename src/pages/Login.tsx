@@ -20,6 +20,7 @@ const Login = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [validationError, setValidationError] = useState<string | null>(null);
 
     useEffect(() => {
         if (isAuthenticated) navigate('/');
@@ -28,9 +29,24 @@ const Login = () => {
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!email || !password) return;
-        await dispatch(loginUser({ email, password }));
+        const trimmedEmail = email.trim();
+        if (!trimmedEmail && !password) {
+            setValidationError('Vui lòng nhập email và mật khẩu để đăng nhập.');
+            return;
+        }
+        if (!trimmedEmail) {
+            setValidationError('Vui lòng nhập địa chỉ email.');
+            return;
+        }
+        if (!password) {
+            setValidationError('Vui lòng nhập mật khẩu.');
+            return;
+        }
+        setValidationError(null);
+        await dispatch(loginUser({ email: trimmedEmail, password }));
     };
+
+    const activeError = validationError || error;
 
     return (
         <Box
@@ -82,11 +98,14 @@ const Login = () => {
                 }}>
                     {/* Logo */}
                     <Box sx={{
-                        width: 72,
-                        height: 72,
+                        width: 80,
+                        height: 80,
                         mb: 2,
+                        p: 0.75,
+                        bgcolor: '#ffffff',
                         overflow: 'hidden',
                         borderRadius: '50%',
+                        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
                         animation: 'bounceIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both',
                         '@keyframes bounceIn': {
                             from: { transform: 'scale(0.7)', opacity: 0 },
@@ -97,7 +116,7 @@ const Login = () => {
                             component="img"
                             src="/warehouse-logo.png"
                             alt="Logo Quản lý kho"
-                            sx={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover' }}
+                            sx={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
                         />
                     </Box>
                     <Typography sx={{
@@ -158,7 +177,7 @@ const Login = () => {
                         Nhập thông tin tài khoản để tiếp tục
                     </Typography>
 
-                {error && (
+                {activeError && (
                     <Alert
                         severity="error"
                         sx={{
@@ -166,10 +185,11 @@ const Login = () => {
                             borderRadius: '12px',
                             border: '1px solid #fecaca',
                             bgcolor: '#fef2f2',
+                            color: '#991b1b',
                             animation: 'fadeInUp 0.3s ease both',
                         }}
                     >
-                        {error}
+                        {activeError}
                     </Alert>
                 )}
 
@@ -177,16 +197,25 @@ const Login = () => {
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         {/* Email Field */}
                         <Box>
-                            <Typography className="login-field-label" sx={{ fontSize: '0.8rem', fontWeight: 700, color: '#374151', mb: 0.75, letterSpacing: '0.01em' }}>
+                            <Box
+                                component="label"
+                                htmlFor="login-email"
+                                className="login-field-label"
+                                sx={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#1e293b', mb: 0.75, letterSpacing: '0.01em' }}
+                            >
                                 Email
-                            </Typography>
+                            </Box>
                             <TextField
+                                id="login-email"
                                 fullWidth
                                 type="email"
                                 placeholder="example@company.com"
                                 variant="outlined"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                onChange={(e) => {
+                                    setEmail(e.target.value);
+                                    if (validationError) setValidationError(null);
+                                }}
                                 required
                                 disabled={status === 'loading'}
                                 autoComplete="email"
@@ -194,7 +223,7 @@ const Login = () => {
                                 InputProps={{
                                     startAdornment: (
                                         <InputAdornment position="start">
-                                            <EmailOutlinedIcon sx={{ color: '#94a3b8', fontSize: 20 }} />
+                                            <EmailOutlinedIcon sx={{ color: '#64748b', fontSize: 20 }} />
                                         </InputAdornment>
                                     ),
                                 }}
@@ -210,32 +239,50 @@ const Login = () => {
 
                         {/* Password Field */}
                         <Box>
-                            <Typography className="login-field-label" sx={{ fontSize: '0.8rem', fontWeight: 700, color: '#374151', mb: 0.75, letterSpacing: '0.01em' }}>
+                            <Box
+                                component="label"
+                                htmlFor="login-password"
+                                className="login-field-label"
+                                sx={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#1e293b', mb: 0.75, letterSpacing: '0.01em' }}
+                            >
                                 Mật khẩu
-                            </Typography>
+                            </Box>
                             <TextField
+                                id="login-password"
                                 fullWidth
                                 type={showPassword ? 'text' : 'password'}
                                 placeholder="••••••••"
                                 variant="outlined"
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                onChange={(e) => {
+                                    setPassword(e.target.value);
+                                    if (validationError) setValidationError(null);
+                                }}
                                 required
                                 disabled={status === 'loading'}
                                 autoComplete="current-password"
                                 InputProps={{
                                     startAdornment: (
                                         <InputAdornment position="start">
-                                            <LockOutlinedIcon sx={{ color: '#94a3b8', fontSize: 20 }} />
+                                            <LockOutlinedIcon sx={{ color: '#64748b', fontSize: 20 }} />
                                         </InputAdornment>
                                     ),
                                     endAdornment: (
                                         <InputAdornment position="end">
                                             <IconButton
+                                                type="button"
+                                                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                                                 onClick={() => setShowPassword(p => !p)}
                                                 edge="end"
-                                                sx={{ color: '#94a3b8', minWidth: 36, minHeight: 36 }}
-                                                tabIndex={-1}
+                                                sx={{
+                                                    color: '#64748b',
+                                                    minWidth: 36,
+                                                    minHeight: 36,
+                                                    '&:hover': {
+                                                        bgcolor: 'rgba(15, 23, 42, 0.06)',
+                                                        color: '#0f172a',
+                                                    },
+                                                }}
                                             >
                                                 {showPassword ? <VisibilityOff sx={{ fontSize: 20 }} /> : <Visibility sx={{ fontSize: 20 }} />}
                                             </IconButton>
@@ -260,7 +307,7 @@ const Login = () => {
                             variant="contained"
                             color="primary"
                             size="large"
-                            disabled={status === 'loading' || !email || !password}
+                            disabled={status === 'loading'}
                             sx={{
                                 mt: 1,
                                 height: 52,
@@ -283,6 +330,7 @@ const Login = () => {
                                     background: '#e2e8f0',
                                     color: '#94a3b8',
                                     boxShadow: 'none',
+                                    cursor: 'not-allowed',
                                 }
                             }}
                         >
@@ -305,14 +353,30 @@ const Login = () => {
                     to: { opacity: 1, transform: 'translateY(0)' }
                 }
             }}>
-                <Typography sx={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 500 }}>
+                <Typography sx={{ fontSize: '0.85rem', color: '#e2e8f0', fontWeight: 500 }}>
                     Cần hỗ trợ? Liên hệ:{' '}
-                    <Box component="a" href="tel:0988229082" sx={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>
+                    <Box
+                        component="a"
+                        href="tel:0988229082"
+                        sx={{
+                            color: '#93c5fd',
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                            display: 'inline-block',
+                            py: 0.75,
+                            px: 0.75,
+                            borderRadius: '8px',
+                            '&:hover': {
+                                color: '#bfdbfe',
+                                textDecoration: 'underline',
+                            },
+                        }}
+                    >
                         0988.229.082
                     </Box>
                 </Typography>
-                <Typography sx={{ fontSize: '0.7rem', color: '#cbd5e1', mt: 0.5 }}>
-                    © 2025 GGS Warehouse Management System
+                <Typography sx={{ fontSize: '0.75rem', color: '#cbd5e1', mt: 0.25 }}>
+                    © {new Date().getFullYear()} GGS Warehouse Management System
                 </Typography>
             </Box>
         </Box>

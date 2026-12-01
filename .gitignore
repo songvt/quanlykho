@@ -41,6 +41,7 @@ api_handlers/**/*.js
 
 # Embedded repos and scratch files
 quanlykhobsg/
+scripts/debug/
 
 # Chỉ ignore toàn bộ scratch ngoại trừ các script automation quan trọng
 scratch/*
