@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
+import baseTheme from '../../theme';
 import {
     Box, Paper, Typography, Button, Grid, TextField, Dialog, DialogTitle, DialogContent,
     DialogActions, Alert, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
@@ -125,7 +126,7 @@ const DEFAULT_CLAUSES = [
     { value: 'custom', label: 'Lỗi vi phạm khác (Tự nhập)' }
 ];
 
-const timesTheme = createTheme({
+const timesTheme = createTheme(baseTheme, {
     typography: {
         fontFamily: "'Times New Roman', Times, serif",
         allVariants: {
@@ -1411,7 +1412,13 @@ const KpiGrades = () => {
                     mb: 3, 
                     borderBottom: 1, 
                     borderColor: 'divider',
-                    '& .MuiTab-root': { fontWeight: 'bold', minWidth: { xs: '50%', sm: 'auto' } }
+                    '& .MuiTab-root': { 
+                        fontWeight: 'bold', 
+                        minWidth: { xs: '50%', sm: 'auto' },
+                        color: 'var(--text-secondary)',
+                        '&.Mui-selected': { color: 'var(--brand-primary)' }
+                    },
+                    '& .MuiTabs-indicator': { backgroundColor: 'var(--brand-primary)' }
                 }}
             >
                 <Tab label="Biên Bản Vi Phạm Lao Động" value="infractions" />
@@ -1427,26 +1434,26 @@ const KpiGrades = () => {
                             <Paper sx={{ 
                                 p: 2.5, 
                                 borderRadius: '16px', 
-                                border: '1px solid #e2e8f0', 
+                                border: '1px solid rgba(16, 185, 129, 0.25)', 
                                 borderLeft: '5px solid #10b981', 
-                                boxShadow: '0 4px 20px -2px rgba(16, 185, 129, 0.08)',
-                                bgcolor: '#ffffff'
+                                boxShadow: '0 4px 20px -2px rgba(16, 185, 129, 0.12)',
+                                bgcolor: 'rgba(16, 185, 129, 0.08)',
                             }}>
-                                <Typography variant="caption" sx={{ color: '#475569', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Biên bản trong tháng này</Typography>
-                                <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: '#0f172a', fontFamily: "'Times New Roman', Times, serif" }}>{totalInfractionsThisMonth}</Typography>
+                                <Typography variant="caption" sx={{ color: '#10b981', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Biên bản trong tháng này</Typography>
+                                <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: 'var(--text-primary)', fontFamily: "'Times New Roman', Times, serif" }}>{totalInfractionsThisMonth}</Typography>
                             </Paper>
                         </Grid>
                         <Grid size={{ xs: 12, sm: 6 }}>
                             <Paper sx={{ 
                                 p: 2.5, 
                                 borderRadius: '16px', 
-                                border: '1px solid #e2e8f0', 
+                                border: '1px solid rgba(245, 158, 11, 0.25)', 
                                 borderLeft: '5px solid #f59e0b', 
-                                boxShadow: '0 4px 20px -2px rgba(245, 158, 11, 0.08)',
-                                bgcolor: '#ffffff'
+                                boxShadow: '0 4px 20px -2px rgba(245, 158, 11, 0.12)',
+                                bgcolor: 'rgba(245, 158, 11, 0.08)',
                             }}>
-                                <Typography variant="caption" sx={{ color: '#b45309', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Biên bản bản thảo (Chưa ký)</Typography>
-                                <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: '#d97706', fontFamily: "'Times New Roman', Times, serif" }}>{pendingActions}</Typography>
+                                <Typography variant="caption" sx={{ color: '#f59e0b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Biên bản bản thảo (Chưa ký)</Typography>
+                                <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: 'var(--text-primary)', fontFamily: "'Times New Roman', Times, serif" }}>{pendingActions}</Typography>
                             </Paper>
                         </Grid>
                     </Grid>
@@ -1458,8 +1465,8 @@ const KpiGrades = () => {
                             p: 2.5, 
                             mb: 3, 
                             borderRadius: '16px', 
-                            border: '1px solid rgba(226, 232, 240, 0.8)', 
-                            bgcolor: '#ffffff',
+                            border: '1px solid var(--border-color)', 
+                            bgcolor: 'var(--surface-elevated)',
                         }}
                     >
                         <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems="center" spacing={2}>
@@ -1474,7 +1481,7 @@ const KpiGrades = () => {
                                             <SearchIcon color="action" />
                                         </InputAdornment>
                                     ),
-                                    sx: { borderRadius: '10px', bgcolor: '#f8fafc' }
+                                    sx: { borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)' }
                                 }}
                                 sx={{ minWidth: 280, width: { xs: '100%', md: 'auto' } }}
                             />
@@ -1521,14 +1528,14 @@ const KpiGrades = () => {
                     {isMobile ? (
                         <Stack spacing={2}>
                             {filteredReports.length === 0 ? (
-                                <Paper sx={{ p: 4, textAlign: 'center', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
+                                <Paper sx={{ p: 4, textAlign: 'center', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
                                     <Typography color="text.secondary" sx={{ fontFamily: "'Times New Roman', Times, serif" }}>
                                         Chưa có biên bản ghi nhận lỗi vi phạm nào được tạo.
                                     </Typography>
                                 </Paper>
                             ) : (
                                 filteredReports.map((report) => (
-                                    <Card key={report.id} variant="outlined" sx={{ borderRadius: '16px', borderColor: '#e2e8f0', fontFamily: "'Times New Roman', Times, serif" }}>
+                                    <Card key={report.id} variant="outlined" sx={{ borderRadius: '16px', borderColor: 'var(--border-color)', fontFamily: "'Times New Roman', Times, serif" }}>
                                         <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
                                             <Stack direction="row" justifyContent="space-between" mb={1}>
                                                 <Typography variant="subtitle2" fontWeight="bold">
@@ -1565,13 +1572,13 @@ const KpiGrades = () => {
                                                     {report.status === 'approved' ? 'Đã duyệt' : 'Bản nháp'}
                                                 </Typography>
                                                 <Stack direction="row" spacing={1}>
-                                                    <IconButton size="small" color="primary" onClick={() => handlePrint(report)} sx={{ bgcolor: '#f8fafc' }}>
+                                                    <IconButton size="small" color="primary" onClick={() => handlePrint(report)} sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                         <PrinterModernIcon size={18} />
                                                     </IconButton>
-                                                    <IconButton size="small" color="info" onClick={() => handleOpenForm(report)} sx={{ bgcolor: '#f8fafc' }}>
+                                                    <IconButton size="small" color="info" onClick={() => handleOpenForm(report)} sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                         <EditCustomIcon size={18} />
                                                     </IconButton>
-                                                    <IconButton size="small" color="error" onClick={() => handleDeleteReport(report.id, report.violatorName)} sx={{ bgcolor: '#f8fafc' }}>
+                                                    <IconButton size="small" color="error" onClick={() => handleDeleteReport(report.id, report.violatorName)} sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                         <TrashCustomIcon size={18} />
                                                     </IconButton>
                                                 </Stack>
@@ -1582,18 +1589,18 @@ const KpiGrades = () => {
                             )}
                         </Stack>
                     ) : (
-                        <TableContainer component={Paper} sx={{ borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
+                        <TableContainer component={Paper} sx={{ borderRadius: '16px', border: '1px solid var(--border-color)', boxShadow: '0 4px 12px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
                             <Table size="small">
-                                <TableHead sx={{ bgcolor: '#f1f5f9' }}>
+                                <TableHead sx={{ bgcolor: 'var(--surface-hover)' }}>
                                     <TableRow>
-                                        <TableCell sx={{ fontWeight: 800, py: 2, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Ngày lập</TableCell>
-                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Mã NV</TableCell>
-                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Nhân viên vi phạm</TableCell>
-                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Đơn vị</TableCell>
-                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Điều khoản vi phạm</TableCell>
-                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Người phát hiện</TableCell>
-                                        <TableCell align="center" sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Trạng thái</TableCell>
-                                        <TableCell align="right" sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', pr: 3, fontFamily: "'Times New Roman', Times, serif" }}>Thao tác</TableCell>
+                                        <TableCell sx={{ fontWeight: 800, py: 2, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Ngày lập</TableCell>
+                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Mã NV</TableCell>
+                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Nhân viên vi phạm</TableCell>
+                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Đơn vị</TableCell>
+                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Điều khoản vi phạm</TableCell>
+                                        <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Người phát hiện</TableCell>
+                                        <TableCell align="center" sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Trạng thái</TableCell>
+                                        <TableCell align="right" sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', pr: 3, fontFamily: "'Times New Roman', Times, serif" }}>Thao tác</TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
@@ -1664,13 +1671,13 @@ const KpiGrades = () => {
                             p: 3, 
                             mb: 3.5, 
                             borderRadius: '16px', 
-                            border: '1px solid #e2e8f0',
-                            bgcolor: '#ffffff'
+                            border: '1px solid var(--border-color)',
+                            bgcolor: 'var(--surface-elevated)'
                         }}
                     >
                         <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} spacing={2.5} mb={3}>
                             <Box>
-                                <Typography variant="h6" fontWeight="bold" color="#0f172a">
+                                <Typography variant="h6" fontWeight="bold" color="var(--text-primary)">
                                     Bảng Đánh Giá KPI Nhân Sự
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary">
@@ -1690,7 +1697,7 @@ const KpiGrades = () => {
                                                 <SearchIcon color="action" />
                                             </InputAdornment>
                                         ),
-                                        sx: { borderRadius: '10px', bgcolor: '#f8fafc' }
+                                        sx: { borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)' }
                                     }}
                                     sx={{ minWidth: 200 }}
                                 />
@@ -1734,14 +1741,14 @@ const KpiGrades = () => {
                         {isMobile ? (
                             <Stack spacing={2}>
                                 {filteredKpiScores.length === 0 ? (
-                                    <Paper sx={{ p: 4, textAlign: 'center', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
+                                    <Paper sx={{ p: 4, textAlign: 'center', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
                                         <Typography color="text.secondary" sx={{ fontFamily: "'Times New Roman', Times, serif" }}>
                                             Không tìm thấy cán bộ nhân viên phù hợp.
                                         </Typography>
                                     </Paper>
                                 ) : (
                                     filteredKpiScores.map((score, index) => (
-                                        <Card key={score.employeeId} variant="outlined" sx={{ borderRadius: '16px', borderColor: '#e2e8f0', p: 2, fontFamily: "'Times New Roman', Times, serif" }}>
+                                        <Card key={score.employeeId} variant="outlined" sx={{ borderRadius: '16px', borderColor: 'var(--border-color)', p: 2, fontFamily: "'Times New Roman', Times, serif" }}>
                                             <Stack spacing={2}>
                                                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                                                     <Typography variant="subtitle1" fontWeight="bold">
@@ -1800,17 +1807,17 @@ const KpiGrades = () => {
                                 )}
                             </Stack>
                         ) : (
-                            <TableContainer component={Paper} sx={{ borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
+                            <TableContainer component={Paper} sx={{ borderRadius: '16px', border: '1px solid var(--border-color)', boxShadow: '0 4px 12px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
                                 <Table size="small">
-                                    <TableHead sx={{ bgcolor: '#f1f5f9' }}>
+                                    <TableHead sx={{ bgcolor: 'var(--surface-hover)' }}>
                                         <TableRow>
-                                            <TableCell align="center" sx={{ fontWeight: 800, width: 60, py: 2, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>STT</TableCell>
-                                            <TableCell sx={{ fontWeight: 800, width: 120, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Mã NV</TableCell>
-                                            <TableCell sx={{ fontWeight: 800, width: 220, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Cán bộ nhân viên</TableCell>
-                                            <TableCell sx={{ fontWeight: 800, width: 180, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Chức danh</TableCell>
-                                            <TableCell sx={{ fontWeight: 800, width: 180, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Đơn vị/Bộ phận</TableCell>
-                                            <TableCell align="center" sx={{ fontWeight: 800, width: 140, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Điểm KPI (0-100)</TableCell>
-                                            <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Nhận xét / Đánh giá chi tiết</TableCell>
+                                            <TableCell align="center" sx={{ fontWeight: 800, width: 60, py: 2, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>STT</TableCell>
+                                            <TableCell sx={{ fontWeight: 800, width: 120, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Mã NV</TableCell>
+                                            <TableCell sx={{ fontWeight: 800, width: 220, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Cán bộ nhân viên</TableCell>
+                                            <TableCell sx={{ fontWeight: 800, width: 180, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Chức danh</TableCell>
+                                            <TableCell sx={{ fontWeight: 800, width: 180, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Đơn vị/Bộ phận</TableCell>
+                                            <TableCell align="center" sx={{ fontWeight: 800, width: 140, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Điểm KPI (0-100)</TableCell>
+                                            <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Nhận xét / Đánh giá chi tiết</TableCell>
                                         </TableRow>
                                     </TableHead>
                                     <TableBody>
@@ -1874,7 +1881,7 @@ const KpiGrades = () => {
                     sx: { borderRadius: '16px', p: 1.5 }
                 }}
             >
-                <DialogTitle sx={{ fontWeight: 800, color: '#0f172a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <DialogTitle sx={{ fontWeight: 800, color: 'var(--text-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="h6" sx={{ fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 1 }}>
                         <AssignmentIcon sx={{ color: '#10b981' }} />
                         {formMode === 'create' ? 'Lập Biên Bản Vi Phạm Lao Động Mới' : 'Chỉnh Sửa Biên Bản Vi Phạm'}
@@ -1882,10 +1889,10 @@ const KpiGrades = () => {
                     <IconButton onClick={() => setIsFormOpen(false)}><CloseIcon /></IconButton>
                 </DialogTitle>
                 
-                <DialogContent dividers sx={{ bgcolor: '#f8fafc', p: 3.5 }}>
+                <DialogContent dividers sx={{ bgcolor: 'rgba(255,255,255,0.05)', p: 3.5 }}>
                     <Stack spacing={3.5}>
                         {/* Section A: Personnel & General Parameters */}
-                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
                             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                 Thông tin chung & Nhân sự liên quan
                             </Typography>
@@ -1985,7 +1992,7 @@ const KpiGrades = () => {
                         </Paper>
 
                         {/* Section B: Full Width Spacious Text Fields using clean Box layout elements */}
-                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white', display: 'flex', flexDirection: 'column', gap: 3.5 }}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white', display: 'flex', flexDirection: 'column', gap: 3.5 }}>
                             <Stack direction="row" justifyContent="space-between" alignItems="center">
                                 <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                     Nội dung chi tiết biên bản vi phạm
@@ -2056,7 +2063,7 @@ const KpiGrades = () => {
                     </Stack>
                 </DialogContent>
                 
-                <DialogActions sx={{ px: 3, py: 2.5, bgcolor: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+                <DialogActions sx={{ px: 3, py: 2.5, bgcolor: 'rgba(255,255,255,0.05)', borderTop: '1px solid #e2e8f0' }}>
                     <Button onClick={() => setIsFormOpen(false)} variant="outlined" sx={{ borderRadius: '10px', height: 42, px: 3 }}>Hủy Bỏ</Button>
                     <Button onClick={handleSaveReport} variant="contained" color="success" sx={{ borderRadius: '10px', px: 4, height: 42, fontWeight: 'bold' }}>
                         Lưu Biên Bản
@@ -2071,11 +2078,11 @@ const KpiGrades = () => {
                 maxWidth="md"
                 fullWidth
                 PaperProps={{
-                    sx: { borderRadius: '12px', bgcolor: '#f8fafc', p: 0 }
+                    sx: { borderRadius: '12px', bgcolor: 'rgba(255,255,255,0.05)', p: 0 }
                 }}
             >
                 <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'white', borderBottom: '1px solid #e2e8f0', py: 1.5 }}>
-                    <Typography sx={{ fontWeight: 'bold', color: '#1e293b' }}>
+                    <Typography sx={{ fontWeight: 'bold', color: 'var(--text-primary)' }}>
                         Xem Trước & In Biên Bản Vi Phạn
                     </Typography>
                     <Stack direction="row" spacing={1}>
@@ -2107,7 +2114,7 @@ const KpiGrades = () => {
                     sx: { borderRadius: '16px', p: 1.5 }
                 }}
             >
-                <DialogTitle sx={{ fontWeight: 800, color: '#0f172a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <DialogTitle sx={{ fontWeight: 800, color: 'var(--text-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="h6" sx={{ fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 1 }}>
                         <AssignmentIcon sx={{ color: '#10b981' }} />
                         {leaveFormMode === 'create' ? 'Lập Đơn Xin Nghỉ Mới' : 'Chỉnh Sửa Đơn Xin Nghỉ'}
@@ -2115,10 +2122,10 @@ const KpiGrades = () => {
                     <IconButton onClick={() => setIsLeaveFormOpen(false)}><CloseIcon /></IconButton>
                 </DialogTitle>
                 
-                <DialogContent dividers sx={{ bgcolor: '#f8fafc', p: 3.5 }}>
+                <DialogContent dividers sx={{ bgcolor: 'rgba(255,255,255,0.05)', p: 3.5 }}>
                     <Stack spacing={3.5}>
                         {/* Section A: Personnel */}
-                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
                             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                 Thông tin nhân sự làm đơn
                             </Typography>
@@ -2153,7 +2160,7 @@ const KpiGrades = () => {
                         </Paper>
 
                         {/* Section B: Leave Details */}
-                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
                             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                 Thông tin xin nghỉ phép
                             </Typography>
@@ -2262,13 +2269,13 @@ const KpiGrades = () => {
                         </Paper>
 
                         {/* Section C: Handovers Table */}
-                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
                             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                 Bàn giao công việc (Tối đa 5 công việc)
                             </Typography>
                             <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '8px', overflow: 'hidden' }}>
                                 <Table size="small">
-                                    <TableHead sx={{ bgcolor: '#f8fafc' }}>
+                                    <TableHead sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                         <TableRow>
                                             <TableCell align="center" sx={{ fontWeight: 'bold', width: 60 }}>STT</TableCell>
                                             <TableCell sx={{ fontWeight: 'bold', width: '40%' }}>CÔNG VIỆC</TableCell>
@@ -2309,7 +2316,7 @@ const KpiGrades = () => {
                                                             sx={{ borderRadius: '6px' }}
                                                         >
                                                             <MenuItem value="">
-                                                                <span style={{ color: '#94a3b8' }}>-- Chọn người nhận --</span>
+                                                                <span style={{ color: 'var(--text-muted)' }}>-- Chọn người nhận --</span>
                                                             </MenuItem>
                                                             {activeProfilesList.map(emp => (
                                                                 <MenuItem key={emp.id} value={emp.full_name}>
@@ -2328,7 +2335,7 @@ const KpiGrades = () => {
                     </Stack>
                 </DialogContent>
                 
-                <DialogActions sx={{ px: 3, py: 2.5, bgcolor: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+                <DialogActions sx={{ px: 3, py: 2.5, bgcolor: 'rgba(255,255,255,0.05)', borderTop: '1px solid #e2e8f0' }}>
                     <Button onClick={() => setIsLeaveFormOpen(false)} variant="outlined" sx={{ borderRadius: '10px', height: 42, px: 3 }}>Hủy Bỏ</Button>
                     <Button onClick={handleSaveLeaveRequest} variant="contained" color="success" sx={{ borderRadius: '10px', px: 4, height: 42, fontWeight: 'bold' }}>
                         Lưu Đơn Xin Nghỉ
@@ -2343,11 +2350,11 @@ const KpiGrades = () => {
                 maxWidth="md"
                 fullWidth
                 PaperProps={{
-                    sx: { borderRadius: '12px', bgcolor: '#f8fafc', p: 0 }
+                    sx: { borderRadius: '12px', bgcolor: 'rgba(255,255,255,0.05)', p: 0 }
                 }}
             >
                 <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'white', borderBottom: '1px solid #e2e8f0', py: 1.5 }}>
-                    <Typography sx={{ fontWeight: 'bold', color: '#1e293b' }}>
+                    <Typography sx={{ fontWeight: 'bold', color: 'var(--text-primary)' }}>
                         Xem Trước & In Đơn Xin Nghỉ Phép
                     </Typography>
                     <Stack direction="row" spacing={1}>

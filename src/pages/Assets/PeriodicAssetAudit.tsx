@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { CameraAlt, CheckCircle, QrCodeScanner, Save } from '@mui/icons-material';
+import { CameraAlt, CheckCircle, QrCodeScanner } from '@mui/icons-material';
+import { SaveCustomIcon } from '../../components/Common/BrandIcons';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
@@ -100,7 +101,7 @@ const PeriodicAssetAudit = () => {
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                     <Button type="button" variant="outlined" startIcon={<CameraAlt />} onClick={() => setScannerOpen(true)}>Quét mã QR</Button>
                     {scanMode === 'continuous' && <Button type="button" variant="outlined" onClick={addManualCode}>Thêm mã vào danh sách</Button>}
-                    <Button type="submit" variant="contained" startIcon={<Save />} disabled={saving}>{saving ? 'Đang lưu...' : `Lưu${scanMode === 'continuous' ? ` ${scannedCodes.length} mã` : ''}`}</Button>
+                    <Button type="submit" variant="contained" startIcon={<SaveCustomIcon size={18} color="white" />} disabled={saving}>{saving ? 'Đang lưu...' : `Lưu${scanMode === 'continuous' ? ` ${scannedCodes.length} mã` : ''}`}</Button>
                 </Stack>
                 {scanMode === 'continuous' && <Box><Typography variant="body2" fontWeight={700} mb={1}>Danh sách đã quét ({scannedCodes.length})</Typography><Stack direction="row" flexWrap="wrap" gap={1}>{scannedCodes.length ? scannedCodes.map(code => <Chip key={code} label={code} onDelete={() => setScannedCodes(previous => previous.filter(item => item !== code))} />) : <Typography variant="body2" color="text.secondary">Chưa có mã nào.</Typography>}</Stack></Box>}
                 <TextField fullWidth multiline minRows={2} label="Ghi chú (nếu có)" value={notes} onChange={e => setNotes(e.target.value)} />

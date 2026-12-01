@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
+import baseTheme from '../../theme';
 import {
     Box, Paper, Typography, Button, Grid, TextField, Dialog, DialogTitle, DialogContent,
     DialogActions, Alert, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
@@ -70,7 +71,7 @@ interface LeaveRequest {
     createdAt: string;
 }
 
-const timesTheme = createTheme({
+const timesTheme = createTheme(baseTheme, {
     typography: {
         fontFamily: "'Times New Roman', Times, serif",
         allVariants: {
@@ -696,26 +697,26 @@ const AdminRequests = () => {
                         <Paper sx={{ 
                             p: 2.5, 
                             borderRadius: '16px', 
-                            border: '1px solid #e2e8f0', 
+                            border: '1px solid rgba(16, 185, 129, 0.25)', 
                             borderLeft: '5px solid #10b981', 
-                            boxShadow: '0 4px 20px -2px rgba(16, 185, 129, 0.08)',
-                            bgcolor: '#ffffff'
+                            boxShadow: '0 4px 20px -2px rgba(16, 185, 129, 0.12)',
+                            bgcolor: 'rgba(16, 185, 129, 0.08)'
                         }}>
-                            <Typography variant="caption" sx={{ color: '#475569', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Tổng số đơn trong tháng</Typography>
-                            <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: '#0f172a', fontFamily: "'Times New Roman', Times, serif" }}>{totalLeaveRequestsThisMonth}</Typography>
+                            <Typography variant="caption" sx={{ color: '#34d399', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Tổng số đơn trong tháng</Typography>
+                            <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: 'var(--text-primary)', fontFamily: "'Times New Roman', Times, serif" }}>{totalLeaveRequestsThisMonth}</Typography>
                         </Paper>
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
                         <Paper sx={{ 
                             p: 2.5, 
                             borderRadius: '16px', 
-                            border: '1px solid #e2e8f0', 
+                            border: '1px solid rgba(59, 130, 246, 0.25)', 
                             borderLeft: '5px solid #3b82f6', 
-                            boxShadow: '0 4px 20px -2px rgba(59, 130, 246, 0.08)',
-                            bgcolor: '#ffffff'
+                            boxShadow: '0 4px 20px -2px rgba(59, 130, 246, 0.12)',
+                            bgcolor: 'rgba(59, 130, 246, 0.08)'
                         }}>
-                            <Typography variant="caption" sx={{ color: '#1e3a8a', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Tổng số ngày nghỉ trong tháng</Typography>
-                            <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: '#2563eb', fontFamily: "'Times New Roman', Times, serif" }}>{totalLeaveDaysThisMonth} ngày</Typography>
+                            <Typography variant="caption" sx={{ color: '#60a5fa', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: "'Times New Roman', Times, serif" }}>Tổng số ngày nghỉ trong tháng</Typography>
+                            <Typography variant="h4" sx={{ fontWeight: 850, mt: 0.5, color: '#93c5fd', fontFamily: "'Times New Roman', Times, serif" }}>{totalLeaveDaysThisMonth} ngày</Typography>
                         </Paper>
                     </Grid>
                 </Grid>
@@ -727,8 +728,8 @@ const AdminRequests = () => {
                         p: 2.5, 
                         mb: 3, 
                         borderRadius: '16px', 
-                        border: '1px solid rgba(226, 232, 240, 0.8)', 
-                        bgcolor: '#ffffff',
+                        border: '1px solid var(--border-color)', 
+                        bgcolor: 'var(--surface-elevated)',
                     }}
                 >
                     <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2} alignItems="center">
@@ -743,7 +744,7 @@ const AdminRequests = () => {
                                         <SearchIcon color="action" />
                                     </InputAdornment>
                                 ),
-                                sx: { borderRadius: '10px', bgcolor: '#f8fafc' }
+                                sx: { borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)' }
                             }}
                             sx={{ minWidth: 280, width: { xs: '100%', md: 'auto' } }}
                         />
@@ -776,14 +777,14 @@ const AdminRequests = () => {
             {isMobile ? (
                 <Stack spacing={2}>
                     {filteredLeaveRequests.length === 0 ? (
-                        <Paper sx={{ p: 4, textAlign: 'center', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
+                        <Paper sx={{ p: 4, textAlign: 'center', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
                             <Typography color="text.secondary" sx={{ fontFamily: "'Times New Roman', Times, serif" }}>
                                 Chưa có đơn xin nghỉ phép nào được tạo.
                             </Typography>
                         </Paper>
                     ) : (
                         filteredLeaveRequests.map((req) => (
-                            <Card key={req.id} variant="outlined" sx={{ borderRadius: '16px', borderColor: '#e2e8f0', fontFamily: "'Times New Roman', Times, serif" }}>
+                            <Card key={req.id} variant="outlined" sx={{ borderRadius: '16px', borderColor: 'var(--border-color)', fontFamily: "'Times New Roman', Times, serif" }}>
                                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
                                     <Stack direction="row" justifyContent="space-between" mb={1}>
                                         <Typography variant="subtitle2" fontWeight="bold">
@@ -817,13 +818,13 @@ const AdminRequests = () => {
                                             Ngày lập: {new Date(req.requestDate).toLocaleDateString('vi-VN')}
                                         </Typography>
                                         <Stack direction="row" spacing={1}>
-                                            <IconButton size="small" color="primary" onClick={() => handlePrintLeaveRequest(req)} sx={{ bgcolor: '#f8fafc' }}>
+                                            <IconButton size="small" color="primary" onClick={() => handlePrintLeaveRequest(req)} sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                 <PrinterModernIcon size={18} />
                                             </IconButton>
-                                            <IconButton size="small" color="info" onClick={() => handleOpenLeaveForm(req)} sx={{ bgcolor: '#f8fafc' }}>
+                                            <IconButton size="small" color="info" onClick={() => handleOpenLeaveForm(req)} sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                 <EditCustomIcon size={18} />
                                             </IconButton>
-                                            <IconButton size="small" color="error" onClick={() => handleDeleteLeaveRequest(req.id, req.employeeName)} sx={{ bgcolor: '#f8fafc' }}>
+                                            <IconButton size="small" color="error" onClick={() => handleDeleteLeaveRequest(req.id, req.employeeName)} sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                 <TrashCustomIcon size={18} />
                                             </IconButton>
                                         </Stack>
@@ -834,30 +835,30 @@ const AdminRequests = () => {
                     )}
                 </Stack>
             ) : (
-                <TableContainer component={Paper} sx={{ borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
+                <TableContainer component={Paper} sx={{ borderRadius: '16px', border: '1px solid var(--border-color)', boxShadow: '0 4px 12px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
                     <Table size="small">
-                        <TableHead sx={{ bgcolor: '#f1f5f9' }}>
+                        <TableHead sx={{ bgcolor: 'var(--surface-hover)' }}>
                             <TableRow>
-                                <TableCell sx={{ fontWeight: 800, py: 2, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Ngày lập</TableCell>
-                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Mã NV</TableCell>
-                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Họ tên nhân viên</TableCell>
-                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Đơn vị công tác</TableCell>
-                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Thời gian xin nghỉ</TableCell>
-                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Số ngày nghỉ</TableCell>
-                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', fontFamily: "'Times New Roman', Times, serif" }}>Lý do</TableCell>
-                                <TableCell align="right" sx={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155', pr: 3, fontFamily: "'Times New Roman', Times, serif" }}>Thao tác</TableCell>
+                                <TableCell sx={{ fontWeight: 800, py: 2, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Ngày lập</TableCell>
+                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Mã NV</TableCell>
+                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Họ tên nhân viên</TableCell>
+                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Đơn vị công tác</TableCell>
+                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Thời gian xin nghỉ</TableCell>
+                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Số ngày nghỉ</TableCell>
+                                <TableCell sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', fontFamily: "'Times New Roman', Times, serif" }}>Lý do</TableCell>
+                                <TableCell align="right" sx={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)', pr: 3, fontFamily: "'Times New Roman', Times, serif" }}>Thao tác</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
                             {filteredLeaveRequests.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={8} align="center" sx={{ py: 6, color: '#64748b' }}>
+                                    <TableCell colSpan={8} align="center" sx={{ py: 6, color: 'var(--text-secondary)' }}>
                                         Chưa có đơn xin nghỉ phép nào được tạo.
                                     </TableCell>
                                 </TableRow>
                             ) : (
                                 filteredLeaveRequests.map((req) => (
-                                    <TableRow key={req.id} sx={{ '&:hover': { bgcolor: '#f8fafc' } }}>
+                                    <TableRow key={req.id} sx={{ '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' } }}>
                                         <TableCell sx={{ py: 1.5 }}>{new Date(req.requestDate).toLocaleDateString('vi-VN')}</TableCell>
                                         <TableCell sx={{ fontWeight: 600 }}>{req.employeeCode}</TableCell>
                                         <TableCell sx={{ fontWeight: 600 }}>{req.employeeName}</TableCell>
@@ -902,7 +903,7 @@ const AdminRequests = () => {
                         sx: { borderRadius: '16px', p: 1.5 }
                     }}
                 >
-                    <DialogTitle sx={{ fontWeight: 800, color: '#0f172a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <DialogTitle sx={{ fontWeight: 800, color: 'var(--text-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Typography variant="h6" sx={{ fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 1 }}>
                             <AssignmentIcon sx={{ color: '#10b981' }} />
                             {leaveFormMode === 'create' ? 'Lập Đơn Xin Nghỉ Mới' : 'Chỉnh Sửa Đơn Xin Nghỉ'}
@@ -910,11 +911,11 @@ const AdminRequests = () => {
                         <IconButton onClick={() => setIsLeaveFormOpen(false)}><CloseIcon /></IconButton>
                     </DialogTitle>
                     
-                    <DialogContent dividers sx={{ bgcolor: '#f8fafc', p: 3.5 }}>
+                    <DialogContent dividers sx={{ bgcolor: 'rgba(255,255,255,0.05)', p: 3.5 }}>
                         <Stack spacing={3.5}>
                             {/* Section A: Personnel */}
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
-                                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--text-secondary)', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                     Thông tin nhân sự làm đơn
                                 </Typography>
                                 <Grid container spacing={2.5}>
@@ -949,8 +950,8 @@ const AdminRequests = () => {
                             </Paper>
 
                             {/* Section B: Leave Details */}
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
-                                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            <Paper elevation={0} sx={{ p: 3, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--text-secondary)', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                     Thông tin xin nghỉ phép
                                 </Typography>
                                 <Grid container spacing={2.5}>
@@ -1059,14 +1060,14 @@ const AdminRequests = () => {
                             </Paper>
 
                             {/* Section C: Handovers Table */}
-                            <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: 'white' }}>
-                                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#64748b', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'white' }}>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--text-secondary)', mb: 2.5, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                     Bàn giao công việc (Tối đa 5 công việc)
                                 </Typography>
                                 {isMobile ? (
                                     <Stack spacing={2.5}>
                                         {leaveFormData.handovers.map((row, index) => (
-                                            <Box key={index} sx={{ p: 2, borderRadius: '12px', border: '1px solid #e2e8f0', bgcolor: '#f8fafc' }}>
+                                            <Box key={index} sx={{ p: 2, borderRadius: '12px', border: '1px solid var(--border-color)', bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                 <Typography variant="subtitle2" fontWeight="bold" color="primary" mb={2}>
                                                     Công việc #{index + 1}
                                                 </Typography>
@@ -1116,7 +1117,7 @@ const AdminRequests = () => {
                                 ) : (
                                     <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '8px', overflow: 'hidden' }}>
                                         <Table size="small">
-                                            <TableHead sx={{ bgcolor: '#f8fafc' }}>
+                                            <TableHead sx={{ bgcolor: 'rgba(255,255,255,0.05)' }}>
                                                 <TableRow>
                                                     <TableCell align="center" sx={{ fontWeight: 'bold', width: 60 }}>STT</TableCell>
                                                     <TableCell sx={{ fontWeight: 'bold', width: '40%' }}>CÔNG VIỆC</TableCell>
@@ -1179,7 +1180,7 @@ const AdminRequests = () => {
                         </Stack>
                     </DialogContent>
                     
-                    <DialogActions sx={{ px: 3, py: 2.5, bgcolor: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+                    <DialogActions sx={{ px: 3, py: 2.5, bgcolor: 'rgba(255,255,255,0.05)', borderTop: '1px solid var(--border-color)' }}>
                         <Button onClick={() => setIsLeaveFormOpen(false)} variant="outlined" sx={{ borderRadius: '10px', height: 42, px: 3 }}>Hủy Bỏ</Button>
                         <Button onClick={handleSaveLeaveRequest} variant="contained" color="success" sx={{ borderRadius: '10px', px: 4, height: 42, fontWeight: 'bold' }}>
                             Lưu Đơn Xin Nghỉ
@@ -1194,11 +1195,11 @@ const AdminRequests = () => {
                     maxWidth="md"
                     fullWidth
                     PaperProps={{
-                        sx: { borderRadius: '12px', bgcolor: '#f8fafc', p: 0 }
+                        sx: { borderRadius: '12px', bgcolor: 'rgba(255,255,255,0.05)', p: 0 }
                     }}
                 >
-                    <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'white', borderBottom: '1px solid #e2e8f0', py: 1.5 }}>
-                        <Typography sx={{ fontWeight: 'bold', color: '#1e293b' }}>
+                    <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'white', borderBottom: '1px solid var(--border-color)', py: 1.5 }}>
+                        <Typography sx={{ fontWeight: 'bold', color: 'var(--text-primary)' }}>
                             Xem Trước & In Đơn Xin Nghỉ Phép
                         </Typography>
                         <Stack direction="row" spacing={1}>

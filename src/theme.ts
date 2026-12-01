@@ -132,6 +132,17 @@ const theme = createTheme({
                     '&:active': {
                         transform: 'translateY(1px)',
                     },
+                    '&.Mui-disabled': {
+                        color: 'rgba(148, 163, 184, 0.55)',
+                        borderColor: 'rgba(148, 163, 184, 0.2)',
+                    },
+                },
+                contained: {
+                    '&.Mui-disabled': {
+                        background: 'rgba(148, 163, 184, 0.16)',
+                        color: 'rgba(203, 213, 225, 0.55)',
+                        boxShadow: 'none',
+                    },
                 },
                 sizeSmall: {
                     minHeight: 34,
@@ -157,6 +168,28 @@ const theme = createTheme({
                     '&:hover': {
                         borderColor: 'var(--brand-primary)',
                         backgroundColor: 'rgba(37, 99, 235, 0.04)',
+                    },
+                },
+            },
+        },
+        MuiToggleButton: {
+            styleOverrides: {
+                root: {
+                    color: 'var(--text-secondary)',
+                    borderColor: 'var(--border-color)',
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    '&:hover': {
+                        backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                        color: 'var(--text-primary)',
+                    },
+                    '&.Mui-selected': {
+                        color: '#ffffff',
+                        backgroundColor: 'rgba(59, 130, 246, 0.25)',
+                        borderColor: 'rgba(59, 130, 246, 0.55)',
+                        '&:hover': {
+                            backgroundColor: 'rgba(59, 130, 246, 0.35)',
+                        },
                     },
                 },
             },
