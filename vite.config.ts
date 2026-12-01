@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
-    mode === 'development' && !process.env.NO_SSL && basicSsl(),
+    mode === 'development' && basicSsl(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['warehouse-logo.png'],
