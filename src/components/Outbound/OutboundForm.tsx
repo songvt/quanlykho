@@ -122,7 +122,7 @@ const OutboundForm: React.FC<OutboundFormProps> = ({ onSuccess }) => {
     };
 
     const handleSave = async () => {
-        if (!selectedProduct) return notifyError('Vui lòng chọn sản phẩm');
+        if (!selectedProduct) return notifyError('Vui lòng chọn vật tư hàng hóa');
         if (!receiver) return notifyError('Vui lòng nhập người nhận');
         if (!warehouseType) return notifyError('Vui lòng chọn kho xuất');
         
@@ -230,7 +230,7 @@ const OutboundForm: React.FC<OutboundFormProps> = ({ onSuccess }) => {
                             getOptionLabel={(option) => `${option.name} (${option.item_code})`}
                             value={products.find(p => p.id === selectedProduct) || null}
                             onChange={(_, nv) => { setSelectedProduct(nv?.id || ''); setScannedSerials([]); setQuantity(1); }}
-                            renderInput={(params) => <TextField {...params} label="Chọn sản phẩm" size="small" />}
+                            renderInput={(params) => <TextField {...params} label="Chọn vật tư hàng hóa" size="small" />}
                         />
                     </Box>
                     {selectedProduct && <Box mt={1}><StockDisplay productId={selectedProduct} /></Box>}

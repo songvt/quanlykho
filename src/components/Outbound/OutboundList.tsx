@@ -78,7 +78,7 @@ const OutboundList: React.FC<OutboundListProps> = ({
                 </Box>
                 <TextField
                     size="small" 
-                    placeholder="Tìm mã sản phẩm, serial..." 
+                    placeholder="Tìm mã vật tư hàng hóa, serial..." 
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
                     sx={{ 
@@ -186,7 +186,7 @@ const OutboundList: React.FC<OutboundListProps> = ({
                                             sx={{ color: '#cbd5e1', '&.Mui-checked': { color: '#2563eb' } }}
                                         />
                                     </TableCell>
-                                    {['Thời gian', 'Sản phẩm', 'Serial', 'Số lượng', 'Người nhận', 'Quận/Huyện'].map((head) => (
+                                    {['Thời gian', 'Vật tư hàng hóa', 'Serial', 'Số lượng', 'Người nhận', 'Quận/Huyện'].map((head) => (
                                         <TableCell key={head} sx={{ 
                                             color: '#64748b', 
                                             fontWeight: 600, 
