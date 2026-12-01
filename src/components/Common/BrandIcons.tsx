@@ -123,3 +123,21 @@ export const QrCodeCustomIcon: React.FC<IconProps> = ({ size = 18, color = 'curr
         <path d="M14 14H17M14 17V20M17 17H20V20" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
 );
+
+// 14. Biểu tượng Lưu (Save) hiện đại
+export const SaveCustomIcon: React.FC<IconProps> = ({ size = 18, color = 'currentColor', style }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ display: 'block', flexShrink: 0, ...style }}>
+        <path d="M19 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3H16L21 8V19C21 20.1046 20.1046 21 19 21Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M17 21V13H7V21" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M7 3V8H15" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+);
+
+// 15. Biểu tượng ExcelBrandIcon phiên bản split button
+export const ExcelBrandIconSplit: React.FC<IconProps> = ({ size = 18, style }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ display: 'block', flexShrink: 0, ...style }}>
+        <rect x="2.5" y="2.5" width="19" height="19" rx="3.5" fill="#107C41"/>
+        <path d="M7 7.5L10.5 12L7 16.5H9.2L11.5 13.2L13.8 16.5H16L12.5 12L16 7.5H13.8L11.5 10.8L9.2 7.5H7Z" fill="white"/>
+        <path d="M12 14V18M12 18L10 16M12 18L14 16" fill="none" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+);

@@ -5,7 +5,7 @@ import {
     Chip, Alert, Snackbar, CircularProgress, IconButton, TablePagination, Autocomplete, Grid, Dialog, DialogTitle, DialogContent, DialogActions,
     useTheme, useMediaQuery, Card, CardContent, Divider, Stack
 } from '@mui/material';
-import { Save as SaveIcon, PlaylistRemove as PlaylistRemoveIcon } from '@mui/icons-material';
+import { PlaylistRemove as PlaylistRemoveIcon } from '@mui/icons-material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import CloseIcon from '@mui/icons-material/Close';
@@ -13,6 +13,7 @@ import { AppButton } from '../../components/Common/AppButton';
 import {
     ExcelBrandIcon,
     PrinterModernIcon,
+    SaveCustomIcon,
 } from '../../components/Common/BrandIcons';
 import PageHeader from '../../components/Common/PageHeader';
 import QRScanner from '../../components/QRScanner';
@@ -684,7 +685,7 @@ const Audit: React.FC = () => {
                                 },
                                 '&:active': { transform: 'scale(0.95)' }
                             }}
-                            icon={<SaveIcon />}
+                            icon={<SaveCustomIcon size={20} color="white" />}
                             title={isSaving ? 'Đang lưu...' : 'Lưu & In'}
                         />
                     </>

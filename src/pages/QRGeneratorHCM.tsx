@@ -9,7 +9,6 @@ import { alpha } from '@mui/material/styles';
 import { QRCodeSVG } from 'qrcode.react';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
-import DownloadIcon from '@mui/icons-material/Download';
 import PreviewIcon from '@mui/icons-material/Preview';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';

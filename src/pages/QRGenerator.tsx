@@ -7,11 +7,7 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { QRCodeSVG } from 'qrcode.react';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
-import PrintIcon from '@mui/icons-material/Print';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
-import DownloadIcon from '@mui/icons-material/Download';
 import PreviewIcon from '@mui/icons-material/Preview';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
@@ -39,7 +35,9 @@ import {
     TemplateExcelIcon,
     PdfBrandIcon,
     PrinterModernIcon,
-    TrashCustomIcon
+    TrashCustomIcon,
+    CloudUploadCustomIcon,
+    AddCustomIcon,
 } from '../components/Common/BrandIcons';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -783,7 +781,7 @@ const QRGenerator = () => {
                                     '& .MuiTabs-indicator': { height: '3px', borderRadius: '3px', bgcolor: 'var(--brand-primary)' }
                                 }}
                             >
-                                <Tab icon={<UploadFileIcon />} iconPosition="start" label="Tạo QR hàng loạt" />
+                                <Tab icon={<CloudUploadCustomIcon size={20} />} iconPosition="start" label="Tạo QR hàng loạt" />
                                 <Tab icon={<KeyboardIcon />} iconPosition="start" label="Tạo QR đơn lẻ" />
                             </Tabs>
                         </Box>
@@ -838,7 +836,7 @@ const QRGenerator = () => {
                                                 transition: 'all 0.3s'
                                             }}
                                         >
-                                            <UploadFileIcon sx={{ fontSize: 36, color: isDragOver ? 'var(--brand-primary)' : 'var(--text-secondary)' }} />
+                                            <CloudUploadCustomIcon size={36} color={isDragOver ? 'var(--brand-primary)' : 'var(--text-secondary)'} />
                                         </Box>
                                         <Typography variant="h6" sx={{ fontWeight: 800, color: 'var(--text-primary)', mb: 1, fontSize: '1.05rem' }}>
                                             {isDragOver ? 'Thả File Excel Tại Đây!' : 'Kéo thả file Excel vào đây hoặc click để chọn'}
@@ -1138,7 +1136,7 @@ const QRGenerator = () => {
                                                     <TableCell sx={{ textAlign: 'center' }}>
                                                         <Tooltip title="Xóa serial này khỏi danh sách chờ in">
                                                             <IconButton size="small" color="error" onClick={() => removeSerial(row.serial_code)}>
-                                                                <DeleteOutlineIcon fontSize="small" />
+                                                                <TrashCustomIcon size={16} color="currentColor" />
                                                             </IconButton>
                                                         </Tooltip>
                                                     </TableCell>

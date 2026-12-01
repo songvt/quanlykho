@@ -1,16 +1,18 @@
-import React, { useState, useRef, useCallback } from 'react';
+﻿import React, { useState, useRef, useCallback } from 'react';
 import { 
     Box, Paper, Typography, Grid, Stack, Table, TableBody, 
     TableCell, TableContainer, TableHead, TableRow, Button, 
     IconButton, Card, CardContent, Divider, Tabs, Tab, TextField 
 } from '@mui/material';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import DownloadIcon from '@mui/icons-material/Download';
-import PrintIcon from '@mui/icons-material/Print';
-import DeleteIcon from '@mui/icons-material/Delete';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import KeyboardIcon from '@mui/icons-material/KeyboardOutlined';
 import BarChartIcon from '@mui/icons-material/BarChart';
+import {
+    TemplateExcelIcon,
+    PrinterModernIcon,
+    TrashCustomIcon,
+    CloudUploadCustomIcon,
+} from '../components/Common/BrandIcons';
 import { readExcelFile } from '../utils/excelUtils';
 import { useNotification } from '../contexts/NotificationContext';
 import ExcelJS from 'exceljs';
@@ -1005,7 +1007,7 @@ const BarcodeGenerator = () => {
                         {activeTab === 0 && (
                             <Button 
                                 variant="outlined" 
-                                startIcon={<DownloadIcon />} 
+                                startIcon={<TemplateExcelIcon size={18} color="white" />} 
                                 onClick={downloadTemplate}
                                 sx={{ 
                                     color: 'white', 
@@ -1072,7 +1074,7 @@ const BarcodeGenerator = () => {
                                                 '&:hover': { borderColor: 'var(--brand-success)', background: 'rgba(16, 185, 129, 0.05)' }
                                             }}
                                         >
-                                            <CloudUploadIcon sx={{ fontSize: 48, color: 'var(--brand-success)', mb: 1, opacity: 0.9 }} />
+                                            <CloudUploadCustomIcon size={48} color="var(--brand-success)" />
                                             <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--text-primary)', opacity: 0.9 }}>
                                                 Kéo thả file Excel tại đây hoặc nhấp để tải lên
                                             </Typography>
@@ -1150,7 +1152,7 @@ const BarcodeGenerator = () => {
                                                     <Button 
                                                         variant="contained" 
                                                         color="primary" 
-                                                        startIcon={<PrintIcon />} 
+                                                        startIcon={<PrinterModernIcon size={18} color="white" />} 
                                                         onClick={handlePrint}
                                                         sx={{ color: 'white', fontWeight: 'bold' }}
                                                     >
@@ -1167,7 +1169,7 @@ const BarcodeGenerator = () => {
                                                         {isExporting ? 'Đang xuất...' : 'Xuất PDF'}
                                                     </Button>
                                                     <IconButton color="error" onClick={clearAll} title="Xóa toàn bộ">
-                                                        <DeleteIcon />
+                                                        <TrashCustomIcon size={18} color="currentColor" />
                                                     </IconButton>
                                                 </>
                                             )}
@@ -1211,7 +1213,7 @@ const BarcodeGenerator = () => {
                                                             </TableCell>
                                                             <TableCell align="center">
                                                                 <IconButton size="small" color="error" onClick={() => removeRow(row.ma_barcode)}>
-                                                                    <DeleteIcon fontSize="small" />
+                                                                    <TrashCustomIcon size={16} color="currentColor" />
                                                                 </IconButton>
                                                             </TableCell>
                                                         </TableRow>
@@ -1229,7 +1231,7 @@ const BarcodeGenerator = () => {
                     {dataRows.length > 0 && (
                         <Box sx={{ mt: 5, p: 3, border: '1px solid #ddd', borderRadius: '12px', background: '#fafafa' }}>
                             <Typography variant="h6" sx={{ fontWeight: 800, mb: 2, color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <PrintIcon /> BẢN XEM TRƯỚC TRANG IN A4 (MẪU 4X4 - Landscape)
+                                <PrinterModernIcon size={20} /> BẢN XEM TRƯỚC TRANG IN A4 (MẪU 4X4 - Landscape)
                             </Typography>
                             <Divider sx={{ mb: 3 }} />
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
@@ -1334,7 +1336,7 @@ const BarcodeGenerator = () => {
                                                 '&:hover': { borderColor: '#0d9488', background: 'rgba(13, 148, 136, 0.07)' }
                                             }}
                                         >
-                                            <CloudUploadIcon sx={{ fontSize: 48, color: '#0d9488', mb: 1, opacity: 0.9 }} />
+                                            <CloudUploadCustomIcon size={48} color="#0d9488" />
                                             <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--text-primary)', opacity: 0.9 }}>
                                                 Kéo thả file Excel tại đây hoặc nhấp để tải lên
                                             </Typography>
@@ -1422,7 +1424,7 @@ const BarcodeGenerator = () => {
                                                     <Button 
                                                         variant="contained" 
                                                         color="primary" 
-                                                        startIcon={<PrintIcon />} 
+                                                        startIcon={<PrinterModernIcon size={18} color="white" />} 
                                                         onClick={handlePrintSingle}
                                                         sx={{ color: 'white', fontWeight: 'bold' }}
                                                     >
@@ -1431,7 +1433,7 @@ const BarcodeGenerator = () => {
                                                     <Button 
                                                         variant="contained" 
                                                         color="success" 
-                                                        startIcon={<PrintIcon />} 
+                                                        startIcon={<PrinterModernIcon size={18} color="white" />} 
                                                         onClick={handlePrintA4_48}
                                                         sx={{ color: 'white', fontWeight: 'bold' }}
                                                     >
@@ -1448,7 +1450,7 @@ const BarcodeGenerator = () => {
                                                         {isExporting ? 'Đang xuất...' : 'Xuất PDF cuộn'}
                                                     </Button>
                                                     <IconButton color="error" onClick={clearAllSingle} title="Xóa toàn bộ">
-                                                        <DeleteIcon />
+                                                        <TrashCustomIcon size={18} color="currentColor" />
                                                     </IconButton>
                                                 </>
                                             )}
@@ -1484,7 +1486,7 @@ const BarcodeGenerator = () => {
                                                             </TableCell>
                                                             <TableCell align="center">
                                                                 <IconButton size="small" color="error" onClick={() => removeRowSingle(row)}>
-                                                                    <DeleteIcon fontSize="small" />
+                                                                    <TrashCustomIcon size={16} color="currentColor" />
                                                                 </IconButton>
                                                             </TableCell>
                                                         </TableRow>
@@ -1502,7 +1504,7 @@ const BarcodeGenerator = () => {
                     {singleRows.length > 0 && (
                         <Box sx={{ mt: 5, p: 3, border: '1px solid var(--border-glass)', borderRadius: '12px', background: 'rgba(255,255,255,0.03)' }}>
                             <Typography variant="h6" sx={{ fontWeight: 800, mb: 2, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <PrintIcon /> BẢN XEM TRƯỚC TEM NHIỆT ĐƠN LẺ (50mm x 30mm)
+                                <PrinterModernIcon size={20} /> BẢN XEM TRƯỚC TEM NHIỆT ĐƠN LẺ (50mm x 30mm)
                             </Typography>
                             <Divider sx={{ mb: 3 }} />
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'center' }}>
