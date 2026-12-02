@@ -22,6 +22,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong';
 import CameraswitchIcon from '@mui/icons-material/Cameraswitch';
 import BoltIcon from '@mui/icons-material/Bolt';
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import { playBeep } from '../utils/audio';
 
 // Configure local bundled WASM once at module load (100% offline PWA compatible, zero CDN delay)
@@ -62,6 +63,133 @@ const TARGET_FORMATS = [
     'codabar',
     'itf',
 ] as const;
+
+const LINEAR_1D_FORMATS = [
+    'code_128',
+    'code_39',
+    'ean_13',
+    'ean_8',
+    'codabar',
+    'itf',
+] as const;
+
+// Reusable grayscale buffer to avoid GC churn during per-frame image enhancement
+let grayBufferCache = new Uint8Array(0);
+const histCache = new Uint32Array(256);
+const lutCache = new Uint8Array(256);
+
+/**
+ * Fast auto-contrast + unsharp mask for faded / blurry 1D barcodes (especially old Code 128).
+ * Operates in-place on ImageData in ~3-6ms on mobile Chrome.
+ */
+function enhanceBarcodeImageData(imageData: ImageData, strong: boolean) {
+    const { data, width, height } = imageData;
+    const pixelCount = width * height;
+    if (grayBufferCache.length < pixelCount) {
+        grayBufferCache = new Uint8Array(pixelCount);
+    }
+    const gray = grayBufferCache;
+    histCache.fill(0);
+
+    // 1. Convert to luminance & build histogram
+    for (let i = 0, p = 0; i < pixelCount; i++, p += 4) {
+        const lum = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        gray[i] = lum;
+        histCache[lum]++;
+    }
+
+    // 2. Find percentile bounds (auto-levels contrast stretch)
+    const clipRatio = strong ? 0.05 : 0.02;
+    const lowTarget = Math.floor(pixelCount * clipRatio);
+    const highTarget = Math.floor(pixelCount * (1 - clipRatio));
+
+    let acc = 0;
+    let low = 0;
+    for (let i = 0; i < 256; i++) {
+        acc += histCache[i];
+        if (acc >= lowTarget) {
+            low = i;
+            break;
+        }
+    }
+
+    acc = 0;
+    let high = 255;
+    for (let i = 0; i < 256; i++) {
+        acc += histCache[i];
+        if (acc >= highTarget) {
+            high = i;
+            break;
+        }
+    }
+
+    const range = Math.max(16, high - low);
+    const scale = 255 / range;
+    for (let i = 0; i < 256; i++) {
+        let v = (i - low) * scale;
+        if (strong) {
+            // Mild S-curve push toward black/white to separate faded gray bars from yellowed paper
+            v = v < 128 ? v * 0.82 : 255 - (255 - v) * 0.82;
+        }
+        lutCache[i] = v <= 0 ? 0 : v >= 255 ? 255 : v | 0;
+    }
+
+    // Apply contrast LUT into gray buffer first
+    for (let i = 0; i < pixelCount; i++) {
+        gray[i] = lutCache[gray[i]];
+    }
+
+    // 3. Fast 5-point unsharp mask (works for both horizontal & vertical barcodes)
+    const sharpenStrength = strong ? 1.35 : 0.75;
+    for (let y = 0; y < height; y++) {
+        const rowOffset = y * width;
+        const isBorderY = y === 0 || y === height - 1;
+        for (let x = 0; x < width; x++) {
+            const idx = rowOffset + x;
+            let val = gray[idx];
+            if (!isBorderY && x > 0 && x < width - 1) {
+                const avg = (gray[idx - 1] + gray[idx + 1] + gray[idx - width] + gray[idx + width]) >> 2;
+                val = Math.round(val + (val - avg) * sharpenStrength);
+                if (val < 0) val = 0;
+                else if (val > 255) val = 255;
+            }
+            const p = idx << 2;
+            data[p] = val;
+            data[p + 1] = val;
+            data[p + 2] = val;
+            data[p + 3] = 255;
+        }
+    }
+}
+
+/** Map a barcode detected inside a cropped strip back to full video coordinates */
+function remapBarcodeFromCrop(
+    barcode: DetectedBarcodeLike,
+    cropX: number,
+    cropY: number,
+    scaleToVideoX: number,
+    scaleToVideoY: number
+): DetectedBarcodeLike {
+    const mapped: DetectedBarcodeLike = {
+        rawValue: barcode.rawValue,
+        format: barcode.format,
+    };
+    if (barcode.boundingBox) {
+        mapped.boundingBox = {
+            x: cropX + barcode.boundingBox.x * scaleToVideoX,
+            y: cropY + barcode.boundingBox.y * scaleToVideoY,
+            width: barcode.boundingBox.width * scaleToVideoX,
+            height: barcode.boundingBox.height * scaleToVideoY,
+        };
+    }
+    if (barcode.cornerPoints && barcode.cornerPoints.length > 0) {
+        mapped.cornerPoints = barcode.cornerPoints.map((pt) => ({
+            x: cropX + pt.x * scaleToVideoX,
+            y: cropY + pt.y * scaleToVideoY,
+        }));
+    }
+    return mapped;
+}
 
 interface QRScannerProps {
     onScanSuccess: (decodedText: string) => void;
@@ -104,12 +232,26 @@ const getCameraErrorMessage = (error: unknown) => {
         : 'Không thể truy cập camera. Vui lòng thử lại.';
 };
 
+function createWasmDetector(formats: readonly string[]): BarcodeDetectorLike {
+    ensureZXingPrepared();
+    const detector = new BarcodeDetectorPonyfill({
+        formats: [...formats] as any,
+    });
+    return detector as unknown as BarcodeDetectorLike;
+}
+
 /**
  * Create the fastest available barcode detector:
  * 1. Native window.BarcodeDetector (Android Chrome MLKit / macOS Vision) — zero-copy GPU/hardware 60fps
+ *    + paired with ZXing-C++ WASM fallback (1D + full) so blurry/faded Code 128 scans as reliably as iPhone!
  * 2. ZXing-C++ WebAssembly ponyfill (iOS Safari / Firefox / Windows) — ~25-40ms per frame
  */
-async function createFastDetector(): Promise<{ detector: BarcodeDetectorLike; engine: 'native' | 'wasm' }> {
+async function createFastDetector(): Promise<{
+    detector: BarcodeDetectorLike;
+    wasm1DDetector: BarcodeDetectorLike;
+    wasmFullDetector: BarcodeDetectorLike | null;
+    engine: 'native' | 'wasm';
+}> {
     const NativeBD = (window as any).BarcodeDetector;
     if (typeof NativeBD === 'function') {
         try {
@@ -120,6 +262,8 @@ async function createFastDetector(): Promise<{ detector: BarcodeDetectorLike; en
             if (usable.includes('qr_code')) {
                 return {
                     detector: new NativeBD({ formats: usable }),
+                    wasm1DDetector: createWasmDetector(LINEAR_1D_FORMATS),
+                    wasmFullDetector: createWasmDetector(TARGET_FORMATS),
                     engine: 'native',
                 };
             }
@@ -128,11 +272,36 @@ async function createFastDetector(): Promise<{ detector: BarcodeDetectorLike; en
         }
     }
 
-    ensureZXingPrepared();
-    const detector = new BarcodeDetectorPonyfill({
-        formats: [...TARGET_FORMATS] as any,
-    });
-    return { detector: detector as unknown as BarcodeDetectorLike, engine: 'wasm' };
+    const wasmFull = createWasmDetector(TARGET_FORMATS);
+    const wasm1D = createWasmDetector(LINEAR_1D_FORMATS);
+    return {
+        detector: wasmFull,
+        wasm1DDetector: wasm1D,
+        wasmFullDetector: null,
+        engine: 'wasm',
+    };
+}
+
+/** Prefer the primary autofocus rear camera on multi-lens Android phones (avoid ultra-wide/macro) */
+function pickPreferredRearCamera(
+    videoInputs: Array<{ id: string; label: string }>,
+    currentDeviceId?: string
+): { id: string; label: string } | undefined {
+    const isRear = (label: string) => /back|sau|environment|rear/i.test(label);
+    const isSecondaryLens = (label: string) =>
+        /ultra|wide|macro|tele|depth|tof|0\.5|0\.6|camera2\s*[2-9]/i.test(label);
+
+    const primaryRear = videoInputs.find((d) => isRear(d.label) && !isSecondaryLens(d.label));
+    const current = videoInputs.find((d) => d.id === currentDeviceId);
+    if (current && isRear(current.label) && !isSecondaryLens(current.label)) {
+        return current;
+    }
+    return (
+        primaryRear ||
+        current ||
+        videoInputs.find((d) => isRear(d.label)) ||
+        videoInputs[0]
+    );
 }
 
 /** Pick the barcode closest to the center of the camera frame (AppSheet-style reticle targeting) */
@@ -179,17 +348,20 @@ const QRScanner = ({
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const stripCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const trackRef = useRef<MediaStreamTrack | null>(null);
     const rafRef = useRef<number | null>(null);
     const isDetectingRef = useRef(false);
     const boxTimeoutRef = useRef<number | null>(null);
+    const focusResetTimeoutRef = useRef<number | null>(null);
 
     const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([]);
     const [selectedCameraId, setSelectedCameraId] = useState<string>('');
     const [userSelectedCamera, setUserSelectedCamera] = useState(false);
     const [isScanning, setIsScanning] = useState(false);
     const [engineName, setEngineName] = useState<'native' | 'wasm' | null>(null);
+    const [blurBoostMode, setBlurBoostMode] = useState(true);
     const [isTorchOn, setIsTorchOn] = useState(false);
     const [hasTorch, setHasTorch] = useState(false);
     const [zoom, setZoom] = useState(1);
@@ -197,6 +369,11 @@ const QRScanner = ({
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [retryKey, setRetryKey] = useState(0);
+
+    const blurBoostRef = useRef(blurBoostMode);
+    useEffect(() => {
+        blurBoostRef.current = blurBoostMode;
+    }, [blurBoostMode]);
 
     // Instant visual feedback
     const [flashSuccess, setFlashSuccess] = useState(false);
@@ -380,7 +557,12 @@ const QRScanner = ({
     useEffect(() => {
         let isMounted = true;
         let detector: BarcodeDetectorLike | null = null;
+        let wasm1DDetector: BarcodeDetectorLike | null = null;
+        let wasmFullDetector: BarcodeDetectorLike | null = null;
         let engine: 'native' | 'wasm' = 'wasm';
+        let lastFallbackTime = 0;
+        let fallbackTick = 0;
+        let wasmMissCount = 0;
 
         const startScanner = async () => {
             stopCurrentStream();
@@ -470,6 +652,8 @@ const QRScanner = ({
                 const created = await detectorPromise;
                 if (!isMounted) return;
                 detector = created.detector;
+                wasm1DDetector = created.wasm1DDetector;
+                wasmFullDetector = created.wasmFullDetector;
                 engine = created.engine;
                 setEngineName(engine);
 
@@ -516,10 +700,7 @@ const QRScanner = ({
                             setCameras(videoInputs);
                             if (!userSelectedCamera) {
                                 const currentDeviceId = videoTrack?.getSettings?.().deviceId;
-                                const matched =
-                                    videoInputs.find((d) => d.id === currentDeviceId) ||
-                                    videoInputs.find((d) => /back|sau|environment|rear/i.test(d.label)) ||
-                                    videoInputs[0];
+                                const matched = pickPreferredRearCamera(videoInputs, currentDeviceId);
                                 if (matched) setSelectedCameraId(matched.id);
                             }
                         }
@@ -529,10 +710,65 @@ const QRScanner = ({
                 setLoading(false);
                 setIsScanning(true);
 
-                // Prepare reusable offscreen canvas for WASM fallback
+                // Prepare reusable offscreen canvases for WASM & enhanced 1D strip decoding
                 if (!offscreenCanvasRef.current) {
                     offscreenCanvasRef.current = document.createElement('canvas');
                 }
+                if (!stripCanvasRef.current) {
+                    stripCanvasRef.current = document.createElement('canvas');
+                }
+
+                /**
+                 * Crop center horizontal band at near-native resolution, apply auto-contrast + unsharp mask,
+                 * and decode with ZXing-C++ WASM 1D detector (handles faded/blurry Code 128 that MLKit misses).
+                 */
+                const detectEnhanced1DStrip = async (
+                    vid: HTMLVideoElement,
+                    strongEnhance: boolean
+                ): Promise<boolean> => {
+                    if (!wasm1DDetector || !stripCanvasRef.current) return false;
+                    const vw = vid.videoWidth;
+                    const vh = vid.videoHeight;
+                    const cropW = Math.round(vw * 0.86);
+                    const cropH = Math.round(vh * 0.42);
+                    const cropX = Math.round((vw - cropW) / 2);
+                    const cropY = Math.round((vh - cropH) / 2);
+
+                    // Keep native pixel density up to 1080px wide so thin Code 128 bars stay crisp
+                    const stripScale = Math.min(1, 1080 / Math.max(cropW, cropH));
+                    const targetW = Math.max(64, Math.round(cropW * stripScale));
+                    const targetH = Math.max(48, Math.round(cropH * stripScale));
+
+                    const canvas = stripCanvasRef.current;
+                    if (canvas.width !== targetW || canvas.height !== targetH) {
+                        canvas.width = targetW;
+                        canvas.height = targetH;
+                    }
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    if (!ctx) return false;
+
+                    ctx.drawImage(vid, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+                    const imgData = ctx.getImageData(0, 0, targetW, targetH);
+                    enhanceBarcodeImageData(imgData, strongEnhance);
+                    ctx.putImageData(imgData, 0, 0);
+
+                    const results = await wasm1DDetector.detect(canvas);
+                    if (results && results.length > 0) {
+                        const chosen = pickCenterBarcode(results, targetW, targetH);
+                        if (chosen) {
+                            const mapped = remapBarcodeFromCrop(
+                                chosen,
+                                cropX,
+                                cropY,
+                                cropW / targetW,
+                                cropH / targetH
+                            );
+                            handleDecoded(mapped, vw, vh);
+                            return true;
+                        }
+                    }
+                    return false;
+                };
 
                 // High-frequency requestAnimationFrame detection loop
                 const scanFrame = () => {
@@ -547,16 +783,63 @@ const QRScanner = ({
 
                     const runDetect = async () => {
                         try {
+                            const boostOn = blurBoostRef.current;
                             if (engine === 'native') {
-                                // Native MLKit / Vision: zero-copy direct video detection!
+                                // 1. Native MLKit / Vision: zero-copy direct video detection (instant QR & sharp 1D)
                                 const results = await detector!.detect(vid);
                                 if (results && results.length > 0) {
                                     const chosen = pickCenterBarcode(results, vid.videoWidth, vid.videoHeight);
-                                    if (chosen) handleDecoded(chosen, vid.videoWidth, vid.videoHeight);
+                                    if (chosen) {
+                                        handleDecoded(chosen, vid.videoWidth, vid.videoHeight);
+                                        return;
+                                    }
+                                }
+
+                                // 2. Hybrid ZXing-C++ WASM fallback on Android for faded/blurry Code 128
+                                const now = performance.now();
+                                const fallbackInterval = boostOn ? 110 : 210;
+                                if (now - lastFallbackTime >= fallbackInterval) {
+                                    lastFallbackTime = now;
+                                    fallbackTick++;
+
+                                    // Run enhanced 1D center strip (alternating normal vs strong contrast)
+                                    const strongPass = boostOn ? fallbackTick % 2 === 0 : fallbackTick % 4 === 0;
+                                    const found1D = await detectEnhanced1DStrip(vid, strongPass);
+                                    if (found1D) return;
+
+                                    // Every 3rd fallback cycle, also run full-frame WASM (catches off-center/rotated codes)
+                                    if (wasmFullDetector && fallbackTick % 3 === 0) {
+                                        const canvas = offscreenCanvasRef.current!;
+                                        const maxDim = 960;
+                                        const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
+                                        const targetW = Math.round(vid.videoWidth * scale);
+                                        const targetH = Math.round(vid.videoHeight * scale);
+                                        if (canvas.width !== targetW || canvas.height !== targetH) {
+                                            canvas.width = targetW;
+                                            canvas.height = targetH;
+                                        }
+                                        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                                        if (ctx) {
+                                            ctx.drawImage(vid, 0, 0, targetW, targetH);
+                                            const fullResults = await wasmFullDetector.detect(canvas);
+                                            if (fullResults && fullResults.length > 0) {
+                                                const chosen = pickCenterBarcode(fullResults, targetW, targetH);
+                                                if (chosen) handleDecoded(chosen, targetW, targetH);
+                                            }
+                                        }
+                                    }
                                 }
                             } else {
-                                // ZXing-C++ WASM: downscale huge 4K/1080p frames to max 960px longest edge
-                                // for blazing ~25-40ms decode while keeping 27-serial dense QRs razor sharp
+                                // ZXing-C++ WASM primary (iOS Safari / Firefox / Desktop)
+                                // In blur-boost mode, alternate enhanced 1D strip every 2nd frame; otherwise every 3rd miss
+                                if (boostOn && wasmMissCount % 2 === 1) {
+                                    const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 4 === 3);
+                                    if (found1D) {
+                                        wasmMissCount = 0;
+                                        return;
+                                    }
+                                }
+
                                 const canvas = offscreenCanvasRef.current!;
                                 const maxDim = 960;
                                 const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
@@ -572,8 +855,18 @@ const QRScanner = ({
                                     const results = await detector!.detect(canvas);
                                     if (results && results.length > 0) {
                                         const chosen = pickCenterBarcode(results, targetW, targetH);
-                                        if (chosen) handleDecoded(chosen, targetW, targetH);
+                                        if (chosen) {
+                                            wasmMissCount = 0;
+                                            handleDecoded(chosen, targetW, targetH);
+                                            return;
+                                        }
                                     }
+                                }
+
+                                wasmMissCount++;
+                                if (!boostOn && wasmMissCount % 3 === 0) {
+                                    const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 6 === 0);
+                                    if (found1D) wasmMissCount = 0;
                                 }
                             }
                         } catch {
@@ -603,6 +896,7 @@ const QRScanner = ({
         return () => {
             isMounted = false;
             if (boxTimeoutRef.current) window.clearTimeout(boxTimeoutRef.current);
+            if (focusResetTimeoutRef.current) window.clearTimeout(focusResetTimeoutRef.current);
             stopCurrentStream();
         };
     }, [activeCameraId, retryKey, stopCurrentStream, handleDecoded, userSelectedCamera]);
@@ -631,7 +925,18 @@ const QRScanner = ({
         }
     };
 
-    // Tap-to-focus with visual focus ring
+    const toggleBlurBoostMode = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        const next = !blurBoostMode;
+        setBlurBoostMode(next);
+        // When turning on blurry-1D boost, gently bump zoom to 1.5x if currently at 1x
+        // so the user can hold the phone slightly farther away for sharper Android autofocus
+        if (next && zoomRange && zoom < 1.3 && zoomRange.max >= 1.5) {
+            void applyZoomValue(1.5);
+        }
+    };
+
+    // Tap-to-focus with visual focus ring + auto-restore continuous autofocus for Android
     const handleTapFocus = useCallback(
         async (e: React.MouseEvent) => {
             if (!isScanning || !videoRef.current || !trackRef.current) return;
@@ -642,17 +947,33 @@ const QRScanner = ({
             window.setTimeout(() => setFocusPoint(null), 900);
 
             try {
+                const track = trackRef.current;
                 const x = Math.max(0, Math.min(1, relX / rect.width));
                 const y = Math.max(0, Math.min(1, relY / rect.height));
-                await trackRef.current
+                await track
                     .applyConstraints({
                         advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x, y }] } as any],
                     })
                     .catch(async () => {
-                        await trackRef.current?.applyConstraints({
+                        await track.applyConstraints({
                             advanced: [{ focusMode: 'continuous' } as any],
                         });
                     });
+
+                // Prevent Android camera from staying locked at an old focus distance after moving hand
+                if (focusResetTimeoutRef.current) {
+                    window.clearTimeout(focusResetTimeoutRef.current);
+                }
+                focusResetTimeoutRef.current = window.setTimeout(() => {
+                    const activeTrack = trackRef.current;
+                    if (!activeTrack) return;
+                    const caps = (activeTrack.getCapabilities?.() ?? {}) as any;
+                    if (Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous')) {
+                        void activeTrack
+                            .applyConstraints({ advanced: [{ focusMode: 'continuous' } as any] })
+                            .catch(() => {});
+                    }
+                }, 2200);
             } catch {
                 // ignore
             }
@@ -695,9 +1016,9 @@ const QRScanner = ({
         }
     };
 
-    // Quick zoom presets (1x, 1.5x, 2x) filtered by hardware range
+    // Quick zoom presets (1x, 1.5x, 2x, 3x) filtered by hardware range
     const zoomPresets = zoomRange
-        ? [1, 1.5, 2].filter((z) => z >= zoomRange.min && z <= zoomRange.max)
+        ? [1, 1.5, 2, 3].filter((z) => z >= zoomRange.min && z <= zoomRange.max)
         : [];
 
     return (
@@ -874,7 +1195,7 @@ const QRScanner = ({
                             {engineName && (
                                 <Chip
                                     icon={<BoltIcon sx={{ color: '#facc15 !important', fontSize: 16 }} />}
-                                    label={engineName === 'native' ? 'Siêu nhạy (MLKit)' : 'Siêu nhạy (WASM)'}
+                                    label={engineName === 'native' ? 'Hybrid (MLKit+WASM)' : 'Siêu nhạy (WASM)'}
                                     size="small"
                                     sx={{
                                         bgcolor: 'rgba(0,0,0,0.62)',
@@ -901,7 +1222,34 @@ const QRScanner = ({
                             )}
                         </Box>
 
-                        <Stack direction="row" spacing={1} sx={{ pointerEvents: 'auto' }}>
+                        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ pointerEvents: 'auto' }}>
+                            <Chip
+                                icon={
+                                    <AutoFixHighIcon
+                                        sx={{
+                                            color: `${blurBoostMode ? '#0f172a' : '#facc15'} !important`,
+                                            fontSize: 15,
+                                        }}
+                                    />
+                                }
+                                label="Mã mờ"
+                                size="small"
+                                clickable
+                                onClick={toggleBlurBoostMode}
+                                sx={{
+                                    bgcolor: blurBoostMode ? '#f59e0b' : 'rgba(0,0,0,0.58)',
+                                    color: blurBoostMode ? '#0f172a' : '#fff',
+                                    fontWeight: 800,
+                                    fontSize: '0.72rem',
+                                    backdropFilter: 'blur(6px)',
+                                    border: blurBoostMode
+                                        ? '1px solid #fde68a'
+                                        : '1px solid rgba(255,255,255,0.22)',
+                                    '&:hover': {
+                                        bgcolor: blurBoostMode ? '#fbbf24' : 'rgba(0,0,0,0.78)',
+                                    },
+                                }}
+                            />
                             {cameras.length > 1 && (
                                 <IconButton
                                     onClick={handleCycleCamera}
