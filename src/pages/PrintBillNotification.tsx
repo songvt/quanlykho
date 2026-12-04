@@ -755,17 +755,12 @@ const PrintBillNotification: React.FC = () => {
         const supportPhone = (billItem.collectorPhone || '').trim() || '0979092604';
 
         const smsContent = `Kính gửi Quý khách ${toTitleCase(billItem.customerName)},
-
 Viettel trân trọng thông báo cước dịch vụ:
-
 - Thuê bao: ${billItem.phone}
 - Kỳ cước: ${toTitleCase(billItem.serviceMonth)}
 - Số tiền thanh toán: ${cleanAmount} đồng.
-
 Quý khách vui lòng thanh toán đúng hạn để đảm bảo dịch vụ được duy trì liên tục.
-
 Mọi thắc mắc vui lòng liên hệ: ${supportPhone}.
-
 Trân trọng cảm ơn Quý khách!`;
 
         // 1. Luôn sao chép nội dung tin nhắn vào clipboard
