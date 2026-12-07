@@ -85,10 +85,11 @@ const BulkSerialEntryPage: React.FC = () => {
     // Form state
     const [selectedProductId, setSelectedProductId] = useState('');
     const [district, setDistrict] = useState('');
-    const [itemStatus, setItemStatus] = useState('');
+    const [itemStatus, setItemStatus] = useState<string>('Hàng mới');
     const [serialInput, setSerialInput] = useState('');
     const [pendingSerials, setPendingSerials] = useState<string[]>([]);
     const [showScanner, setShowScanner] = useState(false);
+    const [formTriedSubmit, setFormTriedSubmit] = useState(false);
 
     // Filter & Pagination state
     const [searchText, setSearchText] = useState('');
@@ -226,16 +227,17 @@ const BulkSerialEntryPage: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFormTriedSubmit(true);
         if (!selectedProductId) {
-            notifyError('Vui lòng chọn Tên vật tư');
+            notifyError('Vui lòng chọn Tên vật tư trước khi lưu');
             return;
         }
         if (!district) {
-            notifyError('Vui lòng chọn Quận/Huyện');
+            notifyError('Vui lòng chọn Quận/Huyện trước khi lưu');
             return;
         }
         if (!itemStatus) {
-            notifyError('Vui lòng chọn Trạng thái');
+            notifyError('Vui lòng chọn Trạng thái trước khi lưu');
             return;
         }
         if (effectiveSerials.length === 0) {
@@ -256,6 +258,7 @@ const BulkSerialEntryPage: React.FC = () => {
             setEntries((prev) => [...result.data, ...prev]);
             setSerialInput('');
             setPendingSerials([]);
+            setFormTriedSubmit(false);
             setPage(0);
             success(
                 `Đã lưu ${result.data.length} dòng serial (SL = 1/dòng) vào Supabase${
@@ -464,6 +467,7 @@ const BulkSerialEntryPage: React.FC = () => {
             {/* Form Nhập Serial Hàng Loạt */}
             <Paper
                 component="form"
+                noValidate
                 onSubmit={handleSubmit}
                 elevation={0}
                 sx={{
@@ -505,9 +509,10 @@ const BulkSerialEntryPage: React.FC = () => {
                             renderInput={(params) => (
                                 <TextField
                                     {...params}
-                                    label="Tên vật tư"
-                                    required
+                                    label="Tên vật tư *"
                                     size="small"
+                                    error={formTriedSubmit && !selectedProductId}
+                                    helperText={formTriedSubmit && !selectedProductId ? 'Vui lòng chọn vật tư' : undefined}
                                     placeholder="Chọn vật tư từ danh mục sản phẩm..."
                                 />
                             )}
@@ -540,10 +545,11 @@ const BulkSerialEntryPage: React.FC = () => {
                         <TextField
                             fullWidth
                             select
-                            required
-                            label="Quận/Huyện"
+                            label="Quận/Huyện *"
                             value={district}
                             onChange={(e) => setDistrict(e.target.value)}
+                            error={formTriedSubmit && !district}
+                            helperText={formTriedSubmit && !district ? 'Chọn Quận/Huyện' : undefined}
                             size="small"
                         >
                             <MenuItem value="">
@@ -561,10 +567,11 @@ const BulkSerialEntryPage: React.FC = () => {
                         <TextField
                             fullWidth
                             select
-                            required
-                            label="Trạng thái"
+                            label="Trạng thái *"
                             value={itemStatus}
                             onChange={(e) => setItemStatus(e.target.value)}
+                            error={formTriedSubmit && !itemStatus}
+                            helperText={formTriedSubmit && !itemStatus ? 'Chọn Trạng thái' : undefined}
                             size="small"
                         >
                             <MenuItem value="">
@@ -660,8 +667,27 @@ const BulkSerialEntryPage: React.FC = () => {
                             )}
 
                             {effectiveSerials.length > 0 && (
-                                <Alert severity="info" sx={{ mt: 2, py: 0.5, borderRadius: 2 }}>
-                                    Sẵn sàng lưu <strong>{effectiveSerials.length}</strong> dòng serial riêng biệt (mỗi dòng SL = 1, Thời gian hệ thống tự sinh).
+                                <Alert
+                                    severity={!selectedProductId || !district || !itemStatus ? 'warning' : 'info'}
+                                    sx={{ mt: 2, py: 0.5, borderRadius: 2 }}
+                                >
+                                    {!selectedProductId || !district || !itemStatus ? (
+                                        <>
+                                            Đã tách <strong>{effectiveSerials.length}</strong> serial. Hãy chọn đủ{' '}
+                                            <strong>
+                                                {[
+                                                    !selectedProductId ? 'Tên vật tư' : '',
+                                                    !district ? 'Quận/Huyện' : '',
+                                                    !itemStatus ? 'Trạng thái' : '',
+                                                ].filter(Boolean).join(', ')}
+                                            </strong>{' '}
+                                            rồi bấm Lưu.
+                                        </>
+                                    ) : (
+                                        <>
+                                            Sẵn sàng lưu <strong>{effectiveSerials.length}</strong> dòng serial riêng biệt (mỗi dòng SL = 1, Thời gian hệ thống tự sinh).
+                                        </>
+                                    )}
                                 </Alert>
                             )}
                         </Paper>
