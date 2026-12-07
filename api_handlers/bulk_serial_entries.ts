@@ -208,7 +208,11 @@ export default async function handler(req: RequestWithSession, res: VercelRespon
                     payload: insertedRows,
                 });
                 if (queueError) throw queueError;
-                runSyncQueue().catch((err) => console.error('[BulkSerial Sync Trigger] Error:', err));
+                // Await sync briefly (up to 4.5s) so Vercel serverless completes Google Sheets sync immediately
+                await Promise.race([
+                    runSyncQueue().catch((err) => console.error('[BulkSerial Sync Trigger] Error:', err)),
+                    new Promise((resolve) => setTimeout(resolve, 4500)),
+                ]);
             } catch (queueErr) {
                 console.error('[BulkSerial Queue Error]:', queueErr);
                 syncQueued = false;
@@ -243,7 +247,10 @@ export default async function handler(req: RequestWithSession, res: VercelRespon
                     payload: { ids },
                 });
                 if (queueError) throw queueError;
-                runSyncQueue().catch((err) => console.error('[BulkSerial Delete Sync Trigger] Error:', err));
+                await Promise.race([
+                    runSyncQueue().catch((err) => console.error('[BulkSerial Delete Sync Trigger] Error:', err)),
+                    new Promise((resolve) => setTimeout(resolve, 4500)),
+                ]);
             } catch (queueErr) {
                 console.error('[BulkSerial Delete Queue Error]:', queueErr);
                 syncQueued = false;
