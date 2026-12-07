@@ -15,6 +15,7 @@ const Login           = lazy(() => import('./pages/Login'));
 const Dashboard       = lazy(() => import('./pages/Dashboard'));
 const ProductList     = lazy(() => import('./pages/Products/ProductList'));
 const Inbound         = lazy(() => import('./pages/Inbound').then(m => ({ default: m.Inbound })));
+const BulkSerialEntry = lazy(() => import('./pages/BulkSerialEntry'));
 const InboundLookup   = lazy(() => import('./pages/InboundLookup'));
 const Outbound        = lazy(() => import('./pages/Outbound').then(m => ({ default: m.Outbound })));
 const OrderList       = lazy(() => import('./pages/Orders/OrderList'));
@@ -180,6 +181,7 @@ function App() {
 
                                 <Route element={<ProtectedRoute allowedPermissions={['inbound.view', 'inbound.create']} />}>
                                     <Route path="inbound" element={<Inbound />} />
+                                    <Route path="bulk-serial-entry" element={<BulkSerialEntry />} />
                                 </Route>
                                 
                                 <Route element={<ProtectedRoute allowedPermissions={['qr.view']} />}>

@@ -30,6 +30,7 @@ import uploadInventoryDonViHandler from './api_handlers/upload_inventory_donvi.j
 import syncWarehouseShelvesHandler from './api_handlers/sync-warehouse-shelves.js';
 import imageControlHandler from './api_handlers/image_control.js';
 import examCampaignsHandler from './api_handlers/exam_campaigns.js';
+import bulkSerialEntriesHandler from './api_handlers/bulk_serial_entries.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -69,6 +70,7 @@ const LARGE_PAYLOAD_PREFIXES = [
     '/api/employees',
     '/api/hr_profiles',
     '/api/transactions',
+    '/api/bulk-serial-entries',
     '/api/audits',
     '/api/settlement_',
 ];
@@ -140,6 +142,7 @@ app.all('/api/upload_inventory_donvi', createVercelHandler(uploadInventoryDonViH
 app.all('/api/sync-warehouse-shelves', createVercelHandler(syncWarehouseShelvesHandler));
 app.all('/api/image-control', createVercelHandler(imageControlHandler));
 app.all('/api/exam-campaigns', createVercelHandler(examCampaignsHandler));
+app.all('/api/bulk-serial-entries', createVercelHandler(bulkSerialEntriesHandler));
 
 // Helper to safely override Express prototype query getter
 const setQueryType = (req: express.Request, type: string) => {

@@ -9,6 +9,41 @@ const formatLocalDate = (date: Date | string) => {
     return `${day}/${month}/${year}`;
 };
 
+const formatLocalDateTime = (date: Date | string) => {
+    const d = new Date(date);
+    if (isNaN(d.getTime())) return String(date || '');
+    const parts = new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    }).formatToParts(d);
+    const get = (type: string) => parts.find(p => p.type === type)?.value || '00';
+    return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`;
+};
+
+const AUTO_CREATE_SHEET_HEADERS: Record<string, string[]> = {
+    bulk_serial_entries: [
+        'id',
+        'entry_time',
+        'product_id',
+        'item_code',
+        'product_name',
+        'serial_code',
+        'quantity',
+        'unit_price',
+        'district',
+        'item_status',
+        'created_by',
+        'created_at',
+        'updated_at',
+    ],
+};
+
 /** Helper: dừng n milliseconds */
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -36,6 +71,11 @@ export const toSheetRow = (payload: any, tableName: string) => {
         : tableName === 'orders' ? 'order_date' : null;
     const nowLocal = formatLocalDate(new Date());
 
+    if (tableName === 'bulk_serial_entries') {
+        item.entry_time = item.entry_time
+            ? (String(item.entry_time).includes('/') ? item.entry_time : formatLocalDateTime(item.entry_time))
+            : formatLocalDateTime(new Date());
+    }
     if (dateField) {
         item[dateField] = item[dateField]
             ? (String(item[dateField]).includes('/') ? item[dateField] : formatLocalDate(item[dateField]))
@@ -131,7 +171,14 @@ export async function runSyncQueue() {
                 continue;
             }
             
-            const sheet = doc.sheetsByTitle[table_name];
+            let sheet = doc.sheetsByTitle[table_name];
+            if (!sheet && AUTO_CREATE_SHEET_HEADERS[table_name]) {
+                console.log(`[Background Sync] Tự động tạo Google Sheet tab: ${table_name}`);
+                sheet = await doc.addSheet({
+                    title: table_name,
+                    headerValues: AUTO_CREATE_SHEET_HEADERS[table_name],
+                });
+            }
             if (!sheet) {
                 console.warn(`[Background Sync] Không tìm thấy Sheet có tên: ${table_name}`);
                 await supabase.from('gs_sync_queue').update({ status: 'failed', error_message: `Sheet ${table_name} not found` }).eq('id', id);

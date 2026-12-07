@@ -136,7 +136,7 @@ const ModernSidebar: React.FC<ModernSidebarProps> = ({ isMobile, handleDrawerTog
     useEffect(() => {
         if (location.pathname.startsWith('/assets')) setExpandAssets(true);
         if (location.pathname.startsWith('/assets/periodic-audit')) setExpandPeriodicAudit(true);
-        if (['/inventory-report', '/detailed-outbound-report', '/monthly-settlement', '/goods-settlement', '/stock-summary-report', '/warehouse-layout', '/stock-map'].includes(location.pathname)) setExpandXnk(true);
+        if (['/inbound', '/bulk-serial-entry', '/outbound', '/employee-returns', '/orders', '/products', '/inbound-lookup', '/inventory-report', '/detailed-outbound-report', '/monthly-settlement', '/goods-settlement', '/stock-summary-report', '/warehouse-layout', '/stock-map'].includes(location.pathname)) setExpandXnk(true);
 
         if (['/employees', '/attendance', '/attendance-summary', '/admin-requests', '/kpi-grades', '/payroll', '/bonus-penalty', '/payroll-settings', '/feedback-box'].includes(location.pathname)) setExpandAdminHr(true);
         if (location.pathname.startsWith('/zalo')) setExpandZalo(true);
@@ -337,6 +337,7 @@ const ModernSidebar: React.FC<ModernSidebarProps> = ({ isMobile, handleDrawerTog
                         if (item.path === '/xnk-cdbr') {
                             const xnkSubItems = [
                                 ...(hasPermission('inbound.view') ? [{ text: 'Nhập kho', path: '/inbound', icon: <ArrowDownToLine size={18} /> }] : []),
+                                ...(hasAnyPermission(['inbound.view', 'inbound.create']) ? [{ text: 'Nhập serial hàng loạt', path: '/bulk-serial-entry', icon: <Barcode size={18} /> }] : []),
                                 ...(hasPermission('outbound.view') ? [{ text: 'Xuất kho', path: '/outbound', icon: <Truck size={18} /> }] : []),
                                 ...(hasAnyPermission(['returns.view', 'returns.create']) ? [{ text: 'Trả hàng', path: '/employee-returns', icon: <CornerUpLeft size={18} /> }] : []),
                                 ...(hasPermission('orders.create') || hasPermission('orders.view_own') ? [{ text: 'Đặt hàng', path: '/orders', icon: <ShoppingCart size={18} /> }] : []),
