@@ -282,8 +282,32 @@ export const parseSerialInput = (rawInput: string): string[] => {
 
     let serials: string[] = [];
 
-    // ── Bước 1: Kiểm tra GS1 format ──────────────────────────────────────
-    if (isGS1Format(normalized)) {
+    // ── Bước 1: Kiểm tra chuỗi chùm có ký tự phân cách rõ ràng ───────────
+    // Tách trước theo khoảng trắng, dấu phẩy, chấm phẩy, xuống dòng (char 10/13), tab, "|"
+    // khi chuỗi không chứa ký tự điều khiển GS1 thực sự (GS/RS/FS/EOT, ]d2, (01)...),
+    // tránh việc danh sách serial bắt đầu bằng "01..." bị hiểu nhầm thành 1 khối GS1.
+    const hasExplicitGS1Marker = (s: string) =>
+        s.includes(SEPARATORS.GS) ||
+        s.includes(SEPARATORS.RS) ||
+        s.includes(SEPARATORS.FS) ||
+        s.includes(SEPARATORS.EOT) ||
+        /^\](d2|C1|Q[0-9]|e[0-9])/.test(s) ||
+        /^\(\d{2,4}\)/.test(s);
+
+    const clusterDelimiterRegex = /[\n\r,;|\t\s]+/;
+    if (!hasExplicitGS1Marker(normalized) && clusterDelimiterRegex.test(normalized)) {
+        const parts = normalized
+            .split(clusterDelimiterRegex)
+            .map(s => s.trim())
+            .filter(s => s.length >= 2);
+
+        if (parts.length > 0) {
+            serials = parts;
+        }
+    }
+
+    // ── Bước 2: Kiểm tra GS1 format (nếu chưa tách ở Bước 1) ─────────────
+    if (serials.length === 0 && isGS1Format(normalized)) {
         // Có thể là 1 GS1 đơn hoặc nhiều GS1 nối nhau
         // Tách theo Record Separator trước (từng GS1 block riêng)
         const blocks = normalized
@@ -317,18 +341,6 @@ export const parseSerialInput = (rawInput: string): string[] => {
         }
     }
 
-    // ── Bước 2: Tách theo phân cách thông thường ─────────────────────────
-    if (serials.length === 0) {
-        const parts = normalized
-            .split(/[\n\r,;|\t\s]+/)
-            .map(s => s.trim())
-            .filter(s => s.length >= 2);
-
-        if (parts.length > 1) {
-            serials = parts;
-        }
-    }
-
     // ── Bước 3: Chuỗi đơn - thử auto-detect ghép serial ─────────────────
     if (serials.length === 0) {
         const single = normalized.trim();
@@ -352,12 +364,18 @@ export const parseSerialInput = (rawInput: string): string[] => {
         }
     }
 
-    // ── Bước 5: Lọc và unique ─────────────────────────────────────────────
-    const unique = [...new Set(
-        finalSerials
-            .map(s => s.trim())
-            .filter(s => s.length >= 2)
-    )];
+    // ── Bước 5: Lọc và unique (case-insensitive, giữ thứ tự gốc) ─────────
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const s of finalSerials) {
+        const clean = s.trim();
+        if (clean.length < 2) continue;
+        const key = clean.toLowerCase();
+        if (!seen.has(key)) {
+            seen.add(key);
+            unique.push(clean);
+        }
+    }
 
     return unique;
 };

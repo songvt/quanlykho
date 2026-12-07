@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { splitBulkSerials, formatEntryTime } from '../src/services/bulkSerialEntries.ts';
+import { parseSerialInput } from '../src/utils/serialParser.ts';
 import { toSheetRow } from '../api_handlers/_utils/syncQueue.ts';
 
 test('splitBulkSerials splits multi-line (char 10/13), comma, semicolon, tab, and space-separated cluster serials into unique rows', () => {
@@ -24,6 +25,13 @@ test('splitBulkSerials detects concatenated cluster serials sharing a common pre
     const raw = 'VTEL20260001VTEL20260002VTEL20260003';
     const result = splitBulkSerials(raw);
     assert.deepEqual(result, ['VTEL20260001', 'VTEL20260002', 'VTEL20260003']);
+});
+
+test('parseSerialInput (used by Outbound & Returns) splits 32-unit AP WiFi 6 carton cluster (concatenated and delimited)', () => {
+    const expected = Array.from({ length: 32 }, (_, i) => `VTGR8347${String(i + 1).padStart(4, '0')}`);
+    assert.deepEqual(parseSerialInput(expected.join('')), expected);
+    assert.deepEqual(parseSerialInput(expected.join(String.fromCharCode(10))), expected);
+    assert.deepEqual(parseSerialInput(expected.join(', ')), expected);
 });
 
 test('formatEntryTime formats ISO timestamps into Vietnamese dd/MM/yyyy HH:mm:ss', () => {
