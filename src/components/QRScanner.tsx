@@ -73,6 +73,12 @@ const LINEAR_1D_FORMATS = [
     'itf',
 ] as const;
 
+const TWO_D_FORMATS = [
+    'data_matrix',
+    'qr_code',
+    'pdf417',
+] as const;
+
 // Reusable grayscale buffer to avoid GC churn during per-frame image enhancement
 let grayBufferCache = new Uint8Array(0);
 const histCache = new Uint32Array(256);
@@ -249,6 +255,7 @@ function createWasmDetector(formats: readonly string[]): BarcodeDetectorLike {
 async function createFastDetector(): Promise<{
     detector: BarcodeDetectorLike;
     wasm1DDetector: BarcodeDetectorLike;
+    wasm2DDetector: BarcodeDetectorLike;
     wasmFullDetector: BarcodeDetectorLike | null;
     engine: 'native' | 'wasm';
 }> {
@@ -263,6 +270,7 @@ async function createFastDetector(): Promise<{
                 return {
                     detector: new NativeBD({ formats: usable }),
                     wasm1DDetector: createWasmDetector(LINEAR_1D_FORMATS),
+                    wasm2DDetector: createWasmDetector(TWO_D_FORMATS),
                     wasmFullDetector: createWasmDetector(TARGET_FORMATS),
                     engine: 'native',
                 };
@@ -274,9 +282,11 @@ async function createFastDetector(): Promise<{
 
     const wasmFull = createWasmDetector(TARGET_FORMATS);
     const wasm1D = createWasmDetector(LINEAR_1D_FORMATS);
+    const wasm2D = createWasmDetector(TWO_D_FORMATS);
     return {
         detector: wasmFull,
         wasm1DDetector: wasm1D,
+        wasm2DDetector: wasm2D,
         wasmFullDetector: null,
         engine: 'wasm',
     };
@@ -349,6 +359,7 @@ const QRScanner = ({
     const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const stripCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const crop2DCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const trackRef = useRef<MediaStreamTrack | null>(null);
     const rafRef = useRef<number | null>(null);
@@ -558,6 +569,7 @@ const QRScanner = ({
         let isMounted = true;
         let detector: BarcodeDetectorLike | null = null;
         let wasm1DDetector: BarcodeDetectorLike | null = null;
+        let wasm2DDetector: BarcodeDetectorLike | null = null;
         let wasmFullDetector: BarcodeDetectorLike | null = null;
         let engine: 'native' | 'wasm' = 'wasm';
         let lastFallbackTime = 0;
@@ -653,6 +665,7 @@ const QRScanner = ({
                 if (!isMounted) return;
                 detector = created.detector;
                 wasm1DDetector = created.wasm1DDetector;
+                wasm2DDetector = created.wasm2DDetector;
                 wasmFullDetector = created.wasmFullDetector;
                 engine = created.engine;
                 setEngineName(engine);
@@ -717,6 +730,55 @@ const QRScanner = ({
                 if (!stripCanvasRef.current) {
                     stripCanvasRef.current = document.createElement('canvas');
                 }
+                if (!crop2DCanvasRef.current) {
+                    crop2DCanvasRef.current = document.createElement('canvas');
+                }
+
+                /**
+                 * Crop center square at FULL native 1:1 camera resolution (up to 1080x1080)
+                 * and decode dense 2D codes (DataMatrix 32-serial box labels, high-density QR, PDF417).
+                 * Avoids downscaling tiny modules into blur.
+                 */
+                const detectHighRes2DCrop = async (
+                    vid: HTMLVideoElement,
+                    enhance: boolean
+                ): Promise<boolean> => {
+                    if (!wasm2DDetector || !crop2DCanvasRef.current) return false;
+                    const vw = vid.videoWidth;
+                    const vh = vid.videoHeight;
+                    const side = Math.min(1080, Math.round(Math.min(vw, vh) * 0.72));
+                    const cropX = Math.max(0, Math.round((vw - side) / 2));
+                    const cropY = Math.max(0, Math.round((vh - side) / 2));
+                    const cropW = Math.min(side, vw - cropX);
+                    const cropH = Math.min(side, vh - cropY);
+                    if (cropW < 64 || cropH < 64) return false;
+
+                    const canvas = crop2DCanvasRef.current;
+                    if (canvas.width !== cropW || canvas.height !== cropH) {
+                        canvas.width = cropW;
+                        canvas.height = cropH;
+                    }
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    if (!ctx) return false;
+
+                    ctx.drawImage(vid, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+                    if (enhance) {
+                        const imgData = ctx.getImageData(0, 0, cropW, cropH);
+                        enhanceBarcodeImageData(imgData, false);
+                        ctx.putImageData(imgData, 0, 0);
+                    }
+
+                    const results = await wasm2DDetector.detect(canvas);
+                    if (results && results.length > 0) {
+                        const chosen = pickCenterBarcode(results, cropW, cropH);
+                        if (chosen) {
+                            const mapped = remapBarcodeFromCrop(chosen, cropX, cropY, 1, 1);
+                            handleDecoded(mapped, vw, vh);
+                            return true;
+                        }
+                    }
+                    return false;
+                };
 
                 /**
                  * Crop center horizontal band at near-native resolution, apply auto-contrast + unsharp mask,
@@ -802,6 +864,12 @@ const QRScanner = ({
                                     lastFallbackTime = now;
                                     fallbackTick++;
 
+                                    // Run high-res 1:1 center 2D crop for dense DataMatrix / QR box labels (e.g. 32-serial carton codes)
+                                    if (fallbackTick % 2 === 1) {
+                                        const found2D = await detectHighRes2DCrop(vid, fallbackTick % 4 === 3);
+                                        if (found2D) return;
+                                    }
+
                                     // Run enhanced 1D center strip (alternating normal vs strong contrast)
                                     const strongPass = boostOn ? fallbackTick % 2 === 0 : fallbackTick % 4 === 0;
                                     const found1D = await detectEnhanced1DStrip(vid, strongPass);
@@ -831,9 +899,15 @@ const QRScanner = ({
                                 }
                             } else {
                                 // ZXing-C++ WASM primary (iOS Safari / Firefox / Desktop)
-                                // In blur-boost mode, alternate enhanced 1D strip every 2nd frame; otherwise every 3rd miss
-                                if (boostOn && wasmMissCount % 2 === 1) {
-                                    const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 4 === 3);
+                                // Alternate high-res 1:1 center 2D crop (dense DataMatrix/QR) & enhanced 1D strip
+                                if (wasmMissCount % 3 === 1) {
+                                    const found2D = await detectHighRes2DCrop(vid, wasmMissCount % 6 === 4);
+                                    if (found2D) {
+                                        wasmMissCount = 0;
+                                        return;
+                                    }
+                                } else if (boostOn && wasmMissCount % 3 === 2) {
+                                    const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 6 === 5);
                                     if (found1D) {
                                         wasmMissCount = 0;
                                         return;

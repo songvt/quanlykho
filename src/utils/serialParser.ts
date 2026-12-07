@@ -203,7 +203,7 @@ export const tryDetectConcatenated = (raw: string): string[] => {
     for (let len = 6; len <= Math.min(24, Math.floor(raw.length / 2)); len++) {
         if (raw.length % len !== 0) continue;
         const count = raw.length / len;
-        if (count < 2 || count > 20) continue;
+        if (count < 2 || count > 200) continue;
 
         const chunks: string[] = [];
         let valid = true;
@@ -236,7 +236,7 @@ export const tryDetectConcatenated = (raw: string): string[] => {
         for (let len = 8; len <= Math.floor(raw.length / 2); len++) {
             if (raw.length % len !== 0) continue;
             const count = raw.length / len;
-            if (count < 2 || count > 10) continue;
+            if (count < 2 || count > 200) continue;
 
             const chunks = Array.from({ length: count }, (_, i) => raw.substring(i * len, (i + 1) * len));
 

@@ -408,8 +408,7 @@ const BulkSerialEntryPage: React.FC = () => {
         >
             <PageHeader
                 title="NHẬP SERIAL HÀNG LOẠT"
-                subtitle="Quét liên tiếp & tự tách serial chùm (SL = 1/dòng), tự lấy đơn giá từ danh mục SP và đồng bộ Google Sheets"
-                icon={<PlaylistAddCheckIcon sx={{ color: 'white', fontSize: 28 }} />}
+                icon={<PlaylistAddCheckIcon sx={{ fontSize: 26 }} />}
                 gradientType="blue"
                 actions={
                     <Stack
@@ -432,18 +431,17 @@ const BulkSerialEntryPage: React.FC = () => {
                             </Button>
                         )}
                         <Button
-                            variant="outlined"
+                            variant="contained"
+                            color="info"
                             size="small"
                             startIcon={isSyncing ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />}
                             onClick={handleManualSyncSheet}
                             disabled={isSyncing}
                             sx={{
                                 borderRadius: 2,
-                                fontWeight: 600,
+                                fontWeight: 700,
                                 textTransform: 'none',
-                                color: 'white',
-                                borderColor: 'rgba(255,255,255,0.55)',
-                                '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.12)' },
+                                color: '#ffffff',
                                 flex: { xs: '1 1 auto', sm: '0 0 auto' },
                             }}
                         >
@@ -456,7 +454,13 @@ const BulkSerialEntryPage: React.FC = () => {
                             startIcon={<FileDownloadIcon />}
                             onClick={handleExportExcel}
                             disabled={filteredEntries.length === 0}
-                            sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none', flex: { xs: '1 1 auto', sm: '0 0 auto' } }}
+                            sx={{
+                                borderRadius: 2,
+                                fontWeight: 700,
+                                textTransform: 'none',
+                                color: '#ffffff',
+                                flex: { xs: '1 1 auto', sm: '0 0 auto' },
+                            }}
                         >
                             Xuất Excel
                         </Button>
@@ -474,7 +478,9 @@ const BulkSerialEntryPage: React.FC = () => {
                     p: { xs: 2, sm: 3 },
                     mb: 3,
                     borderRadius: 3,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
                 }}
             >
                 <Typography variant="subtitle1" fontWeight={700} mb={2} color="text.primary">
@@ -587,7 +593,15 @@ const BulkSerialEntryPage: React.FC = () => {
 
                     {/* Ô nhập Serial / Serial chùm */}
                     <Grid size={{ xs: 12 }}>
-                        <Paper variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
+                        <Paper
+                            variant="outlined"
+                            sx={{
+                                p: 2,
+                                bgcolor: 'action.hover',
+                                borderColor: 'divider',
+                                borderRadius: 2,
+                            }}
+                        >
                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="flex-start">
                                 <TextField
                                     fullWidth
@@ -601,7 +615,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                     onKeyDown={handleSerialKeyDown}
                                     placeholder="Quét liên tiếp bằng máy quét/camera hoặc dán chuỗi chùm (ngăn cách bởi khoảng trắng, dấu phẩy ',', chấm phẩy ';', xuống dòng char(10)...) — hệ thống tự tách thành từng dòng..."
                                     size="small"
-                                    sx={{ bgcolor: 'white' }}
+                                    sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                                 />
                                 <Stack
                                     direction={{ xs: 'row', sm: 'column' }}
@@ -609,7 +623,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                     sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}
                                 >
                                     <Button
-                                        variant={isMobile ? 'contained' : 'outlined'}
+                                        variant="contained"
                                         color="primary"
                                         size={isMobile ? 'medium' : 'small'}
                                         startIcon={<QrCodeScannerIcon />}
@@ -618,6 +632,8 @@ const BulkSerialEntryPage: React.FC = () => {
                                             whiteSpace: 'nowrap',
                                             borderRadius: 2,
                                             fontWeight: 700,
+                                            textTransform: 'none',
+                                            color: '#ffffff',
                                             flex: { xs: 1, sm: 'none' },
                                             py: isMobile ? 1.1 : 0.9,
                                         }}
@@ -626,7 +642,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                     </Button>
                                     <Button
                                         variant="outlined"
-                                        color="primary"
+                                        color="info"
                                         size={isMobile ? 'medium' : 'small'}
                                         startIcon={<AddIcon />}
                                         onClick={handleAddInputToList}
@@ -635,6 +651,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                             whiteSpace: 'nowrap',
                                             borderRadius: 2,
                                             fontWeight: 600,
+                                            textTransform: 'none',
                                             flex: { xs: 1, sm: 'none' },
                                             py: isMobile ? 1.1 : 0.9,
                                         }}
@@ -720,7 +737,9 @@ const BulkSerialEntryPage: React.FC = () => {
                     p: 2,
                     mb: 2,
                     borderRadius: 3,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
                 }}
             >
                 <Grid container spacing={2} alignItems="center">
@@ -817,7 +836,9 @@ const BulkSerialEntryPage: React.FC = () => {
                 elevation={0}
                 sx={{
                     borderRadius: 3,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
                     overflow: 'hidden',
                 }}
             >
@@ -876,8 +897,8 @@ const BulkSerialEntryPage: React.FC = () => {
                                             sx={{
                                                 borderRadius: 2.5,
                                                 border: '1px solid',
-                                                borderColor: checked ? 'primary.main' : '#e2e8f0',
-                                                bgcolor: checked ? 'rgba(37, 99, 235, 0.05)' : '#ffffff',
+                                                borderColor: checked ? 'primary.main' : 'divider',
+                                                bgcolor: checked ? 'action.selected' : 'background.paper',
                                             }}
                                         >
                                             <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
@@ -914,12 +935,13 @@ const BulkSerialEntryPage: React.FC = () => {
                                                         px: 1.25,
                                                         py: 0.75,
                                                         borderRadius: 1.5,
-                                                        bgcolor: '#f8fafc',
-                                                        border: '1px solid #e2e8f0',
+                                                        bgcolor: 'action.hover',
+                                                        border: '1px solid',
+                                                        borderColor: 'divider',
                                                         fontFamily: 'monospace',
                                                         fontWeight: 700,
                                                         fontSize: '0.85rem',
-                                                        color: '#0f172a',
+                                                        color: 'text.primary',
                                                         wordBreak: 'break-all',
                                                     }}
                                                 >
@@ -931,10 +953,10 @@ const BulkSerialEntryPage: React.FC = () => {
                                                 <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={0.75}>
                                                     <Stack direction="row" spacing={1.5} alignItems="center">
                                                         <Typography variant="caption" color="text.secondary">
-                                                            SL: <strong style={{ color: '#0f172a' }}>{row.quantity}</strong>
+                                                            SL: <Box component="strong" sx={{ color: 'text.primary' }}>{row.quantity}</Box>
                                                         </Typography>
                                                         <Typography variant="caption" color="text.secondary">
-                                                            Đơn giá: <strong style={{ color: '#0f172a' }}>{formatCurrency(row.unit_price)} đ</strong>
+                                                            Đơn giá: <Box component="strong" sx={{ color: 'text.primary' }}>{formatCurrency(row.unit_price)} đ</Box>
                                                         </Typography>
                                                     </Stack>
                                                     <Stack direction="row" spacing={0.75}>
@@ -964,7 +986,7 @@ const BulkSerialEntryPage: React.FC = () => {
                         <Table stickyHeader size="small">
                             <TableHead>
                                 <TableRow>
-                                    <TableCell padding="checkbox" sx={{ bgcolor: '#f8fafc' }}>
+                                    <TableCell padding="checkbox" sx={{ bgcolor: 'background.paper' }}>
                                         <Checkbox
                                             size="small"
                                             checked={allFilteredSelected}
@@ -974,28 +996,28 @@ const BulkSerialEntryPage: React.FC = () => {
                                             onChange={(e) => handleToggleSelectAll(e.target.checked)}
                                         />
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, bgcolor: '#f8fafc', whiteSpace: 'nowrap' }}>
+                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
                                         Thời gian
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, bgcolor: '#f8fafc' }}>
+                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
                                         Tên vật tư
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, bgcolor: '#f8fafc' }}>
+                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
                                         Serial
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: '#f8fafc' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
                                         SL
                                     </TableCell>
-                                    <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#f8fafc', whiteSpace: 'nowrap' }}>
+                                    <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
                                         Đơn giá
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: '#f8fafc', whiteSpace: 'nowrap' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
                                         Quận/Huyện
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: '#f8fafc', whiteSpace: 'nowrap' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
                                         Trạng thái
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: '#f8fafc' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
                                         Xóa
                                     </TableCell>
                                 </TableRow>
@@ -1026,7 +1048,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                                         onChange={() => handleToggleRow(row.id)}
                                                     />
                                                 </TableCell>
-                                                <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.82rem', color: '#475569' }}>
+                                                <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.82rem', color: 'text.secondary' }}>
                                                     {formatEntryTime(row.entry_time)}
                                                 </TableCell>
                                                 <TableCell>
@@ -1039,7 +1061,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                                         </Typography>
                                                     )}
                                                 </TableCell>
-                                                <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600, color: '#0f172a' }}>
+                                                <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600, color: 'text.primary' }}>
                                                     {row.serial_code}
                                                 </TableCell>
                                                 <TableCell align="center" sx={{ fontWeight: 700 }}>
