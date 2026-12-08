@@ -42,7 +42,6 @@ import SyncIcon from '@mui/icons-material/Sync';
 import SearchIcon from '@mui/icons-material/Search';
 import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
 import CloseIcon from '@mui/icons-material/Close';
-import AddIcon from '@mui/icons-material/Add';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
@@ -201,12 +200,6 @@ const BulkSerialEntryPage: React.FC = () => {
     );
 
     useScanDetection(handlePhysicalScan, { preventDefault: true });
-
-    const handleAddInputToList = () => {
-        if (!serialInput.trim()) return;
-        appendSerialsFromRaw(serialInput, true);
-        setSerialInput('');
-    };
 
     const handleSerialPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
         const pasted = e.clipboardData?.getData('text') || '';
@@ -782,25 +775,6 @@ const BulkSerialEntryPage: React.FC = () => {
                                     >
                                         Quét QR
                                     </Button>
-                                    <Button
-                                        variant="outlined"
-                                        color="info"
-                                        size="small"
-                                        startIcon={<AddIcon />}
-                                        onClick={handleAddInputToList}
-                                        disabled={previewInputSerials.length === 0}
-                                        sx={{
-                                            whiteSpace: 'nowrap',
-                                            borderRadius: 2,
-                                            fontWeight: 700,
-                                            textTransform: 'none',
-                                            px: 2,
-                                            py: 0.85,
-                                            flex: { xs: 1, sm: 'none' },
-                                        }}
-                                    >
-                                        Tách &amp; Thêm ({previewInputSerials.length})
-                                    </Button>
                                 </Stack>
                             </Stack>
 
@@ -813,7 +787,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                 onChange={(e) => setSerialInput(e.target.value)}
                                 onPaste={handleSerialPaste}
                                 onKeyDown={handleSerialKeyDown}
-                                placeholder="Quét liên tiếp bằng máy quét/camera hoặc dán chuỗi serial (ngăn cách bởi khoảng trắng, dấu phẩy ',', chấm phẩy ';', xuống dòng...) — nhấn Enter hoặc Tách & Thêm..."
+                                placeholder="Quét liên tiếp bằng máy quét/camera hoặc dán chuỗi serial (ngăn cách bởi khoảng trắng, dấu phẩy ',', chấm phẩy ';', xuống dòng...) — nhấn Enter để thêm..."
                                 size="small"
                                 sx={{
                                     bgcolor: 'background.paper',
