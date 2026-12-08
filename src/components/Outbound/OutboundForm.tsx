@@ -367,6 +367,7 @@ const OutboundForm: React.FC<OutboundFormProps> = ({ onSuccess }) => {
                             height={isMobile ? '100%' : 440}
                             continuous={isSerialized}
                             scannedCount={scannedSerials.length}
+                            existingSerials={isSerialized ? scannedSerials : undefined}
                         />
                     </Box>
                     <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>

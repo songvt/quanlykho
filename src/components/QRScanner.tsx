@@ -24,6 +24,7 @@ import CameraswitchIcon from '@mui/icons-material/Cameraswitch';
 import BoltIcon from '@mui/icons-material/Bolt';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import { playBeep } from '../utils/audio';
+import { parseSerialInput, filterNewSerials } from '../utils/serialParser';
 
 // Configure local bundled WASM once at module load (100% offline PWA compatible, zero CDN delay)
 let zxingConfigured = false;
@@ -205,6 +206,8 @@ interface QRScannerProps {
     continuous?: boolean;
     /** Total scanned count to display in continuous mode */
     scannedCount?: number;
+    /** Existing serials list to ignore duplicates during continuous scanning */
+    existingSerials?: string[];
 }
 
 const getCameraErrorMessage = (error: unknown) => {
@@ -354,6 +357,7 @@ const QRScanner = ({
     height = 400,
     continuous = false,
     scannedCount = 0,
+    existingSerials,
 }: QRScannerProps) => {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -389,12 +393,20 @@ const QRScanner = ({
     // Instant visual feedback
     const [flashSuccess, setFlashSuccess] = useState(false);
     const [lastScannedCode, setLastScannedCode] = useState<string>('');
+    const [duplicateNotice, setDuplicateNotice] = useState<string>('');
     const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
 
     // Debounce refs — ultra-responsive AppSheet-like cooldowns
     const lastScanRef = useRef<string>('');
     const lastScanTimeRef = useRef<number>(0);
     const scanLockedRef = useRef(false);
+    const lastDuplicateNoticeRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
+    const sessionScannedRef = useRef<Set<string>>(new Set());
+
+    const existingSerialsRef = useRef<string[] | undefined>(existingSerials);
+    useEffect(() => {
+        existingSerialsRef.current = existingSerials;
+    }, [existingSerials]);
 
     const onScanSuccessRef = useRef(onScanSuccess);
     useEffect(() => {
@@ -496,6 +508,31 @@ const QRScanner = ({
             const elapsed = now - lastScanTimeRef.current;
             if (isSameCode && elapsed < sameCodeCooldown) return;
             if (!isSameCode && elapsed < diffCodeCooldown) return;
+
+            // Deduplicate in continuous mode: if every serial in decodedText is already scanned,
+            // ignore silently (no beep, no vibrate, no duplicate callback).
+            if (isContinuous) {
+                const parsed = parseSerialInput(decodedText);
+                if (parsed.length > 0) {
+                    const existingList = existingSerialsRef.current !== undefined
+                        ? existingSerialsRef.current
+                        : Array.from(sessionScannedRef.current);
+                    const uniqueNew = filterNewSerials(parsed, existingList);
+                    if (uniqueNew.length === 0) {
+                        const prevDup = lastDuplicateNoticeRef.current;
+                        if (prevDup.code !== decodedText || now - prevDup.time > 1200) {
+                            lastDuplicateNoticeRef.current = { code: decodedText, time: now };
+                            const shortLabel = decodedText.length > 26 ? decodedText.slice(0, 24) + '…' : decodedText;
+                            setDuplicateNotice(`Đã có: ${shortLabel}`);
+                            window.setTimeout(() => setDuplicateNotice(''), 900);
+                        }
+                        return;
+                    }
+                    if (existingSerialsRef.current === undefined) {
+                        uniqueNew.forEach(s => sessionScannedRef.current.add(s));
+                    }
+                }
+            }
 
             scanLockedRef.current = true;
             lastScanRef.current = decodedText;
@@ -1243,6 +1280,34 @@ const QRScanner = ({
                     <CheckCircleIcon sx={{ fontSize: 20, flexShrink: 0 }} />
                     <Typography sx={{ fontWeight: 800, fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {lastScannedCode}
+                    </Typography>
+                </Box>
+            )}
+
+            {/* Duplicate serial ignored notice */}
+            {!flashSuccess && duplicateNotice && (
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        top: 56,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 16,
+                        pointerEvents: 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.75,
+                        bgcolor: 'rgba(217, 119, 6, 0.92)',
+                        color: '#fff',
+                        px: 2,
+                        py: 0.75,
+                        borderRadius: 99,
+                        boxShadow: '0 6px 20px rgba(217, 119, 6, 0.4)',
+                        maxWidth: '90%',
+                    }}
+                >
+                    <Typography sx={{ fontWeight: 700, fontSize: '0.82rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {duplicateNotice}
                     </Typography>
                 </Box>
             )}

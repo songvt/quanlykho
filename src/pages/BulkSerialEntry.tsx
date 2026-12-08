@@ -44,9 +44,12 @@ import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
 import CloseIcon from '@mui/icons-material/Close';
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
+import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 
 import type { RootState, AppDispatch } from '../store';
 import { fetchProducts } from '../store/slices/productsSlice';
+import { fetchTransactions } from '../store/slices/transactionsSlice';
 import { useNotification } from '../contexts/NotificationContext';
 import PageHeader from '../components/Common/PageHeader';
 import SerialChips from '../components/Common/SerialChips';
@@ -68,11 +71,23 @@ import {
 const formatCurrency = (val: number) =>
     new Intl.NumberFormat('vi-VN').format(Number(val) || 0);
 
+const formatOutboundDate = (value?: string | null): string => {
+    if (!value) return '';
+    const trimmed = String(value).trim();
+    const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
+        return `${dateOnlyMatch[3]}/${dateOnlyMatch[2]}/${dateOnlyMatch[1]}`;
+    }
+    const formatted = formatEntryTime(trimmed);
+    return formatted === '-' ? '' : formatted;
+};
+
 const BulkSerialEntryPage: React.FC = () => {
     const dispatch = useDispatch<AppDispatch>();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const { items: products, status: productStatus } = useSelector((state: RootState) => state.products);
+    const { items: transactions, status: transactionsStatus } = useSelector((state: RootState) => state.transactions);
     const { profile } = useSelector((state: RootState) => state.auth);
     const { success, error: notifyError, warning: notifyWarning } = useNotification();
 
@@ -129,7 +144,32 @@ const BulkSerialEntryPage: React.FC = () => {
         if (productStatus === 'idle') {
             dispatch(fetchProducts());
         }
-    }, [productStatus, dispatch]);
+        if (transactionsStatus === 'idle') {
+            dispatch(fetchTransactions());
+        }
+    }, [productStatus, transactionsStatus, dispatch]);
+
+    const buildOutboundDateMap = useCallback((txList: typeof transactions) => {
+        const map = new Map<string, { date: string; ts: number }>();
+        for (const t of txList) {
+            const rawDate = t.date || (t as any).outbound_date;
+            if (!rawDate) continue;
+            if (t.type !== 'outbound' && !(t as any).outbound_date) continue;
+            if (!t.serial_code) continue;
+
+            const ts = new Date(rawDate).getTime() || 0;
+            const serials = splitBulkSerials(t.serial_code);
+            for (const s of serials) {
+                const key = s.trim().toLowerCase();
+                if (!key) continue;
+                const existing = map.get(key);
+                if (!existing || ts >= existing.ts) {
+                    map.set(key, { date: String(rawDate), ts });
+                }
+            }
+        }
+        return map;
+    }, []);
 
     useEffect(() => {
         loadEntries();
@@ -350,22 +390,47 @@ const BulkSerialEntryPage: React.FC = () => {
         }
     };
 
+    const outboundDateMap = useMemo(
+        () => buildOutboundDateMap(transactions),
+        [transactions, buildOutboundDateMap]
+    );
+
+    const hasActiveFilters = Boolean(searchText.trim() || filterDistrict || filterStatus);
+
+    const handleResetFilters = () => {
+        setSearchText('');
+        setFilterDistrict('');
+        setFilterStatus('');
+        setPage(0);
+    };
+
     const handleExportExcel = async () => {
         if (filteredEntries.length === 0) {
             notifyWarning('Không có dữ liệu để xuất báo cáo Excel');
             return;
         }
         try {
-            const exportRows = filteredEntries.map((row, idx) => ({
-                stt: idx + 1,
-                entry_time: formatEntryTime(row.entry_time),
-                product_name: row.product_name,
-                serial_code: String(row.serial_code || ''),
-                quantity: Number(row.quantity) || 1,
-                unit_price: Number(row.unit_price) || 0,
-                district: row.district,
-                item_status: row.item_status,
-            }));
+            let activeOutboundMap = outboundDateMap;
+            if (transactions.length === 0 && transactionsStatus !== 'succeeded') {
+                const txList = await dispatch(fetchTransactions()).unwrap().catch(() => []);
+                activeOutboundMap = buildOutboundDateMap(txList);
+            }
+
+            const exportRows = filteredEntries.map((row, idx) => {
+                const serialKey = String(row.serial_code || '').trim().toLowerCase();
+                const outboundInfo = serialKey ? activeOutboundMap.get(serialKey) : undefined;
+                return {
+                    stt: idx + 1,
+                    entry_time: formatEntryTime(row.entry_time),
+                    product_name: row.product_name,
+                    serial_code: String(row.serial_code || ''),
+                    quantity: Number(row.quantity) || 1,
+                    unit_price: Number(row.unit_price) || 0,
+                    district: row.district,
+                    item_status: row.item_status,
+                    outbound_date: formatOutboundDate(outboundInfo?.date),
+                };
+            });
 
             const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
             await exportStandardReport(
@@ -381,6 +446,7 @@ const BulkSerialEntryPage: React.FC = () => {
                     { header: 'Đơn giá', key: 'unit_price', width: 16, align: 'right' },
                     { header: 'Quận/Huyện', key: 'district', width: 14, align: 'center' },
                     { header: 'Trạng thái', key: 'item_status', width: 22, align: 'center' },
+                    { header: 'Ngày xuất', key: 'outbound_date', width: 20, align: 'center' },
                 ],
                 profile?.full_name || 'Admin'
             );
@@ -481,14 +547,61 @@ const BulkSerialEntryPage: React.FC = () => {
                     border: '1px solid',
                     borderColor: 'divider',
                     bgcolor: 'background.paper',
+                    boxShadow: '0 4px 24px rgba(0, 0, 0, 0.12)',
                 }}
             >
-                <Typography variant="subtitle1" fontWeight={700} mb={2} color="text.primary">
-                    Thêm mới serial hàng loạt
-                </Typography>
+                <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    alignItems={{ xs: 'flex-start', sm: 'center' }}
+                    justifyContent="space-between"
+                    spacing={1}
+                    mb={2.5}
+                >
+                    <Stack direction="row" alignItems="center" spacing={1.25}>
+                        <Box
+                            sx={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: 1.5,
+                                bgcolor: 'primary.main',
+                                color: '#fff',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 800,
+                                fontSize: '0.82rem',
+                            }}
+                        >
+                            1
+                        </Box>
+                        <Box>
+                            <Typography variant="subtitle1" fontWeight={800} color="text.primary" lineHeight={1.2}>
+                                Thông tin vật tư &amp; phân loại
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                                Chọn sản phẩm, kho quận/huyện và trạng thái áp dụng cho toàn bộ serial
+                            </Typography>
+                        </Box>
+                    </Stack>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                        <Chip
+                            label="SL/dòng: 1"
+                            size="small"
+                            variant="outlined"
+                            sx={{ fontWeight: 700, fontSize: '0.75rem', borderRadius: 1.5 }}
+                        />
+                        <Chip
+                            label={`Đơn giá: ${selectedProduct ? formatCurrency(selectedProduct.unit_price) : '0'} đ`}
+                            size="small"
+                            color={selectedProduct ? 'info' : 'default'}
+                            variant="outlined"
+                            sx={{ fontWeight: 700, fontSize: '0.75rem', borderRadius: 1.5 }}
+                        />
+                    </Stack>
+                </Stack>
 
-                <Grid container spacing={2}>
-                    <Grid size={{ xs: 12, md: 5 }}>
+                <Grid container spacing={2} alignItems="flex-start">
+                    <Grid size={{ xs: 12, md: 6 }}>
                         <Autocomplete
                             options={products}
                             value={selectedProduct}
@@ -525,29 +638,7 @@ const BulkSerialEntryPage: React.FC = () => {
                         />
                     </Grid>
 
-                    <Grid size={{ xs: 6, md: 1.5 }}>
-                        <TextField
-                            fullWidth
-                            label="SL / dòng"
-                            value={1}
-                            size="small"
-                            InputProps={{ readOnly: true }}
-                            helperText="Mặc định 1"
-                        />
-                    </Grid>
-
-                    <Grid size={{ xs: 6, md: 2 }}>
-                        <TextField
-                            fullWidth
-                            label="Đơn giá (VNĐ)"
-                            value={selectedProduct ? formatCurrency(selectedProduct.unit_price) : '0'}
-                            size="small"
-                            InputProps={{ readOnly: true }}
-                            helperText="Lấy từ bảng SP"
-                        />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6, md: 1.5 }}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <TextField
                             fullWidth
                             select
@@ -569,7 +660,7 @@ const BulkSerialEntryPage: React.FC = () => {
                         </TextField>
                     </Grid>
 
-                    <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <TextField
                             fullWidth
                             select
@@ -593,39 +684,59 @@ const BulkSerialEntryPage: React.FC = () => {
 
                     {/* Ô nhập Serial / Serial chùm */}
                     <Grid size={{ xs: 12 }}>
-                        <Paper
-                            variant="outlined"
+                        <Box
                             sx={{
-                                p: 2,
+                                p: { xs: 1.5, sm: 2.25 },
                                 bgcolor: 'action.hover',
-                                borderColor: 'divider',
-                                borderRadius: 2,
+                                border: '1px dashed',
+                                borderColor: effectiveSerials.length > 0 ? 'primary.main' : 'divider',
+                                borderRadius: 2.5,
+                                transition: 'border-color 0.2s ease',
                             }}
                         >
-                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="flex-start">
-                                <TextField
-                                    fullWidth
-                                    multiline
-                                    minRows={2}
-                                    maxRows={5}
-                                    label="Serial / Serial chùm (Quét liên tiếp hoặc dán chuỗi)"
-                                    value={serialInput}
-                                    onChange={(e) => setSerialInput(e.target.value)}
-                                    onPaste={handleSerialPaste}
-                                    onKeyDown={handleSerialKeyDown}
-                                    placeholder="Quét liên tiếp bằng máy quét/camera hoặc dán chuỗi chùm (ngăn cách bởi khoảng trắng, dấu phẩy ',', chấm phẩy ';', xuống dòng char(10)...) — hệ thống tự tách thành từng dòng..."
-                                    size="small"
-                                    sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
-                                />
+                            <Stack
+                                direction={{ xs: 'column', sm: 'row' }}
+                                justifyContent="space-between"
+                                alignItems={{ xs: 'flex-start', sm: 'center' }}
+                                spacing={1.25}
+                                mb={1.5}
+                            >
+                                <Stack direction="row" alignItems="center" spacing={1.25}>
+                                    <Box
+                                        sx={{
+                                            width: 26,
+                                            height: 26,
+                                            borderRadius: 1.5,
+                                            bgcolor: 'info.main',
+                                            color: '#fff',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontWeight: 800,
+                                            fontSize: '0.8rem',
+                                        }}
+                                    >
+                                        2
+                                    </Box>
+                                    <Box>
+                                        <Typography variant="body2" fontWeight={700} color="text.primary">
+                                            Danh sách Serial / Serial chùm
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                            Quét QR liên tiếp, máy quét USB/Bluetooth hoặc dán nhiều dòng từ Excel
+                                        </Typography>
+                                    </Box>
+                                </Stack>
+
                                 <Stack
-                                    direction={{ xs: 'row', sm: 'column' }}
+                                    direction="row"
                                     spacing={1}
-                                    sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}
+                                    sx={{ width: { xs: '100%', sm: 'auto' }, flexShrink: 0 }}
                                 >
                                     <Button
                                         variant="contained"
                                         color="primary"
-                                        size={isMobile ? 'medium' : 'small'}
+                                        size="small"
                                         startIcon={<QrCodeScannerIcon />}
                                         onClick={() => setShowScanner(true)}
                                         sx={{
@@ -634,8 +745,10 @@ const BulkSerialEntryPage: React.FC = () => {
                                             fontWeight: 700,
                                             textTransform: 'none',
                                             color: '#ffffff',
+                                            px: 2,
+                                            py: 0.85,
                                             flex: { xs: 1, sm: 'none' },
-                                            py: isMobile ? 1.1 : 0.9,
+                                            boxShadow: '0 4px 12px rgba(37, 99, 235, 0.35)',
                                         }}
                                     >
                                         Quét QR
@@ -643,23 +756,45 @@ const BulkSerialEntryPage: React.FC = () => {
                                     <Button
                                         variant="outlined"
                                         color="info"
-                                        size={isMobile ? 'medium' : 'small'}
+                                        size="small"
                                         startIcon={<AddIcon />}
                                         onClick={handleAddInputToList}
                                         disabled={previewInputSerials.length === 0}
                                         sx={{
                                             whiteSpace: 'nowrap',
                                             borderRadius: 2,
-                                            fontWeight: 600,
+                                            fontWeight: 700,
                                             textTransform: 'none',
+                                            px: 2,
+                                            py: 0.85,
                                             flex: { xs: 1, sm: 'none' },
-                                            py: isMobile ? 1.1 : 0.9,
                                         }}
                                     >
-                                        Tách & Thêm ({previewInputSerials.length})
+                                        Tách &amp; Thêm ({previewInputSerials.length})
                                     </Button>
                                 </Stack>
                             </Stack>
+
+                            <TextField
+                                fullWidth
+                                multiline
+                                minRows={2}
+                                maxRows={5}
+                                value={serialInput}
+                                onChange={(e) => setSerialInput(e.target.value)}
+                                onPaste={handleSerialPaste}
+                                onKeyDown={handleSerialKeyDown}
+                                placeholder="Quét liên tiếp bằng máy quét/camera hoặc dán chuỗi serial (ngăn cách bởi khoảng trắng, dấu phẩy ',', chấm phẩy ';', xuống dòng...) — nhấn Enter hoặc Tách & Thêm..."
+                                size="small"
+                                sx={{
+                                    bgcolor: 'background.paper',
+                                    borderRadius: 1.5,
+                                    '& .MuiInputBase-input': {
+                                        fontFamily: 'monospace',
+                                        fontSize: '0.88rem',
+                                    },
+                                }}
+                            />
 
                             {pendingSerials.length > 0 && (
                                 <Box mt={2}>
@@ -671,6 +806,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                             size="small"
                                             color="error"
                                             onClick={() => setPendingSerials([])}
+                                            sx={{ textTransform: 'none', fontWeight: 600 }}
                                         >
                                             Xóa tất cả
                                         </Button>
@@ -682,156 +818,85 @@ const BulkSerialEntryPage: React.FC = () => {
                                     />
                                 </Box>
                             )}
-
-                            {effectiveSerials.length > 0 && (
-                                <Alert
-                                    severity={!selectedProductId || !district || !itemStatus ? 'warning' : 'info'}
-                                    sx={{ mt: 2, py: 0.5, borderRadius: 2 }}
-                                >
-                                    {!selectedProductId || !district || !itemStatus ? (
-                                        <>
-                                            Đã tách <strong>{effectiveSerials.length}</strong> serial. Hãy chọn đủ{' '}
-                                            <strong>
-                                                {[
-                                                    !selectedProductId ? 'Tên vật tư' : '',
-                                                    !district ? 'Quận/Huyện' : '',
-                                                    !itemStatus ? 'Trạng thái' : '',
-                                                ].filter(Boolean).join(', ')}
-                                            </strong>{' '}
-                                            rồi bấm Lưu.
-                                        </>
-                                    ) : (
-                                        <>
-                                            Sẵn sàng lưu <strong>{effectiveSerials.length}</strong> dòng serial riêng biệt (mỗi dòng SL = 1, Thời gian hệ thống tự sinh).
-                                        </>
-                                    )}
-                                </Alert>
-                            )}
-                        </Paper>
+                        </Box>
                     </Grid>
 
+                    {/* Footer hành động của Form */}
                     <Grid size={{ xs: 12 }}>
-                        <Stack direction="row" justifyContent="flex-end" spacing={1.5}>
-                            <Button
-                                type="submit"
-                                variant="contained"
-                                fullWidth={isMobile}
-                                size={isMobile ? 'large' : 'medium'}
-                                disabled={isSaving || effectiveSerials.length === 0}
-                                startIcon={isSaving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
-                                sx={{ borderRadius: 2, px: 3, py: isMobile ? 1.25 : 0.9, fontWeight: 700 }}
-                            >
-                                {isSaving
-                                    ? 'Đang lưu...'
-                                    : `Lưu ${effectiveSerials.length > 0 ? `${effectiveSerials.length} ` : ''}dòng serial`}
-                            </Button>
-                        </Stack>
-                    </Grid>
-                </Grid>
-            </Paper>
-
-            {/* Thanh lọc & Thống kê */}
-            <Paper
-                elevation={0}
-                sx={{
-                    p: 2,
-                    mb: 2,
-                    borderRadius: 3,
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    bgcolor: 'background.paper',
-                }}
-            >
-                <Grid container spacing={2} alignItems="center">
-                    <Grid size={{ xs: 12, md: 4 }}>
-                        <TextField
-                            fullWidth
-                            size="small"
-                            placeholder="Tìm kiếm tên vật tư, mã vật tư, serial..."
-                            value={searchText}
-                            onChange={(e) => {
-                                setSearchText(e.target.value);
-                                setPage(0);
-                            }}
-                            InputProps={{
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchIcon fontSize="small" color="action" />
-                                    </InputAdornment>
-                                ),
-                                endAdornment: (
-                                    <VoiceSearchButton
-                                        onResult={(val) => {
-                                            setSearchText(val);
-                                            setPage(0);
+                        <Divider sx={{ mb: 2 }} />
+                        <Stack
+                            direction={{ xs: 'column', sm: 'row' }}
+                            justifyContent="space-between"
+                            alignItems={{ xs: 'stretch', sm: 'center' }}
+                            spacing={1.5}
+                        >
+                            <Box>
+                                {effectiveSerials.length > 0 ? (
+                                    !selectedProductId || !district || !itemStatus ? (
+                                        <Typography variant="body2" color="warning.main" fontWeight={600}>
+                                            Đã có <strong>{effectiveSerials.length}</strong> serial — vui lòng chọn đủ:{' '}
+                                            {[
+                                                !selectedProductId ? 'Tên vật tư' : '',
+                                                !district ? 'Quận/Huyện' : '',
+                                                !itemStatus ? 'Trạng thái' : '',
+                                            ].filter(Boolean).join(', ')}
+                                        </Typography>
+                                    ) : (
+                                        <Typography variant="body2" color="info.main" fontWeight={600}>
+                                            Sẵn sàng lưu <strong>{effectiveSerials.length}</strong> dòng serial • Thành tiền dự kiến:{' '}
+                                            <strong>
+                                                {formatCurrency(effectiveSerials.length * (Number(selectedProduct?.unit_price) || 0))} đ
+                                            </strong>
+                                        </Typography>
+                                    )
+                                ) : (
+                                    <Typography variant="caption" color="text.secondary">
+                                        Mỗi serial được tách thành 1 dòng độc lập (SL = 1), tự động gắn thời gian nhập.
+                                    </Typography>
+                                )}
+                            </Box>
+                            <Stack direction="row" spacing={1.25} justifyContent="flex-end">
+                                {(pendingSerials.length > 0 || serialInput.trim()) && (
+                                    <Button
+                                        type="button"
+                                        variant="outlined"
+                                        color="inherit"
+                                        onClick={() => {
+                                            setPendingSerials([]);
+                                            setSerialInput('');
                                         }}
-                                    />
-                                ),
-                            }}
-                        />
-                    </Grid>
-                    <Grid size={{ xs: 6, md: 2.5 }}>
-                        <TextField
-                            fullWidth
-                            select
-                            size="small"
-                            label="Lọc Quận/Huyện"
-                            value={filterDistrict}
-                            onChange={(e) => {
-                                setFilterDistrict(e.target.value);
-                                setPage(0);
-                            }}
-                        >
-                            <MenuItem value="">Tất cả Quận/Huyện</MenuItem>
-                            {BULK_SERIAL_DISTRICTS.map((d) => (
-                                <MenuItem key={d} value={d}>
-                                    {d}
-                                </MenuItem>
-                            ))}
-                        </TextField>
-                    </Grid>
-                    <Grid size={{ xs: 6, md: 2.5 }}>
-                        <TextField
-                            fullWidth
-                            select
-                            size="small"
-                            label="Lọc Trạng thái"
-                            value={filterStatus}
-                            onChange={(e) => {
-                                setFilterStatus(e.target.value);
-                                setPage(0);
-                            }}
-                        >
-                            <MenuItem value="">Tất cả Trạng thái</MenuItem>
-                            {BULK_SERIAL_STATUSES.map((st) => (
-                                <MenuItem key={st} value={st}>
-                                    {st}
-                                </MenuItem>
-                            ))}
-                        </TextField>
-                    </Grid>
-                    <Grid size={{ xs: 12, md: 3 }}>
-                        <Stack direction="row" spacing={1} justifyContent={{ xs: 'flex-start', md: 'flex-end' }} flexWrap="wrap">
-                            <Chip
-                                label={`Tổng SL: ${formatCurrency(totalQuantity)}`}
-                                color="primary"
-                                variant="outlined"
-                                size="small"
-                                sx={{ fontWeight: 700 }}
-                            />
-                            <Chip
-                                label={`Tổng tiền: ${formatCurrency(totalValue)} đ`}
-                                color="success"
-                                variant="outlined"
-                                size="small"
-                                sx={{ fontWeight: 700 }}
-                            />
+                                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+                                    >
+                                        Xóa nháp
+                                    </Button>
+                                )}
+                                <Button
+                                    type="submit"
+                                    variant="contained"
+                                    fullWidth={isMobile}
+                                    size={isMobile ? 'large' : 'medium'}
+                                    disabled={isSaving || effectiveSerials.length === 0}
+                                    startIcon={isSaving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
+                                    sx={{
+                                        borderRadius: 2,
+                                        px: 3,
+                                        py: isMobile ? 1.25 : 0.9,
+                                        fontWeight: 700,
+                                        textTransform: 'none',
+                                        boxShadow: effectiveSerials.length > 0 ? '0 4px 14px rgba(37, 99, 235, 0.35)' : 'none',
+                                    }}
+                                >
+                                    {isSaving
+                                        ? 'Đang lưu...'
+                                        : `Lưu ${effectiveSerials.length > 0 ? `${effectiveSerials.length} ` : ''}dòng serial`}
+                                </Button>
+                            </Stack>
                         </Stack>
                     </Grid>
                 </Grid>
             </Paper>
 
-            {/* Danh sách dữ liệu: Card trên Mobile, Table trên Desktop */}
+            {/* Khối Danh sách dữ liệu thống nhất: Toolbar lọc + KPI + Bảng */}
             <Paper
                 elevation={0}
                 sx={{
@@ -840,8 +905,175 @@ const BulkSerialEntryPage: React.FC = () => {
                     borderColor: 'divider',
                     bgcolor: 'background.paper',
                     overflow: 'hidden',
+                    boxShadow: '0 4px 24px rgba(0, 0, 0, 0.12)',
                 }}
             >
+                {/* Header & KPI Summary */}
+                <Box
+                    sx={{
+                        px: { xs: 2, sm: 3 },
+                        py: 2,
+                        borderBottom: '1px solid',
+                        borderColor: 'divider',
+                        display: 'flex',
+                        flexDirection: { xs: 'column', md: 'row' },
+                        alignItems: { xs: 'flex-start', md: 'center' },
+                        justifyContent: 'space-between',
+                        gap: 1.5,
+                    }}
+                >
+                    <Box>
+                        <Typography variant="subtitle1" fontWeight={800} color="text.primary" lineHeight={1.2}>
+                            Danh sách serial đã nhập
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                            Hiển thị {filteredEntries.length} / {entries.length} dòng dữ liệu
+                        </Typography>
+                    </Box>
+
+                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                        <Box
+                            sx={{
+                                px: 1.5,
+                                py: 0.75,
+                                borderRadius: 2,
+                                bgcolor: 'rgba(59, 130, 246, 0.1)',
+                                border: '1px solid rgba(59, 130, 246, 0.28)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 0.75,
+                            }}
+                        >
+                            <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                                Tổng SL:
+                            </Typography>
+                            <Typography variant="body2" fontWeight={800} color="primary.main">
+                                {formatCurrency(totalQuantity)}
+                            </Typography>
+                        </Box>
+                        <Box
+                            sx={{
+                                px: 1.5,
+                                py: 0.75,
+                                borderRadius: 2,
+                                bgcolor: 'rgba(16, 185, 129, 0.1)',
+                                border: '1px solid rgba(16, 185, 129, 0.28)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 0.75,
+                            }}
+                        >
+                            <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                                Tổng tiền:
+                            </Typography>
+                            <Typography variant="body2" fontWeight={800} color="success.main">
+                                {formatCurrency(totalValue)} đ
+                            </Typography>
+                        </Box>
+                    </Stack>
+                </Box>
+
+                {/* Filter bar */}
+                <Box
+                    sx={{
+                        px: { xs: 2, sm: 3 },
+                        py: 1.75,
+                        bgcolor: 'action.hover',
+                        borderBottom: '1px solid',
+                        borderColor: 'divider',
+                    }}
+                >
+                    <Grid container spacing={1.5} alignItems="center">
+                        <Grid size={{ xs: 12, md: 5 }}>
+                            <TextField
+                                fullWidth
+                                size="small"
+                                placeholder="Tìm kiếm tên vật tư, mã vật tư, serial..."
+                                value={searchText}
+                                onChange={(e) => {
+                                    setSearchText(e.target.value);
+                                    setPage(0);
+                                }}
+                                sx={{ bgcolor: 'background.paper', borderRadius: 1.5 }}
+                                InputProps={{
+                                    startAdornment: (
+                                        <InputAdornment position="start">
+                                            <SearchIcon fontSize="small" color="action" />
+                                        </InputAdornment>
+                                    ),
+                                    endAdornment: (
+                                        <VoiceSearchButton
+                                            onResult={(val) => {
+                                                setSearchText(val);
+                                                setPage(0);
+                                            }}
+                                        />
+                                    ),
+                                }}
+                            />
+                        </Grid>
+                        <Grid size={{ xs: 6, md: 3 }}>
+                            <TextField
+                                fullWidth
+                                select
+                                size="small"
+                                label="Quận/Huyện"
+                                value={filterDistrict}
+                                onChange={(e) => {
+                                    setFilterDistrict(e.target.value);
+                                    setPage(0);
+                                }}
+                                sx={{ bgcolor: 'background.paper', borderRadius: 1.5 }}
+                            >
+                                <MenuItem value="">Tất cả Quận/Huyện</MenuItem>
+                                {BULK_SERIAL_DISTRICTS.map((d) => (
+                                    <MenuItem key={d} value={d}>
+                                        {d}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+                        </Grid>
+                        <Grid size={{ xs: 6, md: 3 }}>
+                            <TextField
+                                fullWidth
+                                select
+                                size="small"
+                                label="Trạng thái"
+                                value={filterStatus}
+                                onChange={(e) => {
+                                    setFilterStatus(e.target.value);
+                                    setPage(0);
+                                }}
+                                sx={{ bgcolor: 'background.paper', borderRadius: 1.5 }}
+                            >
+                                <MenuItem value="">Tất cả Trạng thái</MenuItem>
+                                {BULK_SERIAL_STATUSES.map((st) => (
+                                    <MenuItem key={st} value={st}>
+                                        {st}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+                        </Grid>
+                        <Grid size={{ xs: 12, md: 1 }}>
+                            {hasActiveFilters && (
+                                <Tooltip title="Xóa bộ lọc">
+                                    <Button
+                                        fullWidth={isMobile}
+                                        size="small"
+                                        color="inherit"
+                                        variant="outlined"
+                                        startIcon={<FilterAltOffIcon fontSize="small" />}
+                                        onClick={handleResetFilters}
+                                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                                    >
+                                        Xóa lọc
+                                    </Button>
+                                </Tooltip>
+                            )}
+                        </Grid>
+                    </Grid>
+                </Box>
+
                 {isMobile ? (
                     <Box p={1.5}>
                         {filteredEntries.length > 0 && (
@@ -882,14 +1114,26 @@ const BulkSerialEntryPage: React.FC = () => {
                                 <CircularProgress size={32} />
                             </Box>
                         ) : pagedEntries.length === 0 ? (
-                            <Box py={6} textAlign="center" color="text.secondary">
-                                Chưa có dữ liệu nhập serial hàng loạt
+                            <Box py={7} textAlign="center" color="text.secondary">
+                                <InboxOutlinedIcon sx={{ fontSize: 44, opacity: 0.45, mb: 1 }} />
+                                <Typography variant="body2" fontWeight={700} color="text.primary">
+                                    {hasActiveFilters ? 'Không tìm thấy serial phù hợp' : 'Chưa có dữ liệu nhập serial hàng loạt'}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {hasActiveFilters
+                                        ? 'Thử thay đổi từ khóa hoặc xóa bộ lọc để xem lại toàn bộ danh sách.'
+                                        : 'Chọn vật tư và quét/dán serial ở biểu mẫu phía trên để bắt đầu.'}
+                                </Typography>
                             </Box>
                         ) : (
                             <Stack spacing={1.5}>
                                 {pagedEntries.map((row) => {
                                     const checked = selectedIds.includes(row.id);
                                     const chipStyle = getStatusChipStyle(row.item_status);
+                                    const serialKey = String(row.serial_code || '').trim().toLowerCase();
+                                    const outboundDateText = formatOutboundDate(
+                                        serialKey ? outboundDateMap.get(serialKey)?.date : undefined
+                                    );
                                     return (
                                         <Card
                                             key={row.id}
@@ -951,13 +1195,18 @@ const BulkSerialEntryPage: React.FC = () => {
                                                 <Divider sx={{ my: 1 }} />
 
                                                 <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={0.75}>
-                                                    <Stack direction="row" spacing={1.5} alignItems="center">
+                                                    <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
                                                         <Typography variant="caption" color="text.secondary">
                                                             SL: <Box component="strong" sx={{ color: 'text.primary' }}>{row.quantity}</Box>
                                                         </Typography>
                                                         <Typography variant="caption" color="text.secondary">
                                                             Đơn giá: <Box component="strong" sx={{ color: 'text.primary' }}>{formatCurrency(row.unit_price)} đ</Box>
                                                         </Typography>
+                                                        {outboundDateText && (
+                                                            <Typography variant="caption" color="info.main" fontWeight={600}>
+                                                                Xuất: {outboundDateText}
+                                                            </Typography>
+                                                        )}
                                                     </Stack>
                                                     <Stack direction="row" spacing={0.75}>
                                                         <Chip
@@ -996,28 +1245,31 @@ const BulkSerialEntryPage: React.FC = () => {
                                             onChange={(e) => handleToggleSelectAll(e.target.checked)}
                                         />
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
+                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Thời gian
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
+                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Tên vật tư
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
+                                    <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Serial
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         SL
                                     </TableCell>
-                                    <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
+                                    <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Đơn giá
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Quận/Huyện
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Trạng thái
                                     </TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                        Ngày xuất
+                                    </TableCell>
+                                    <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Xóa
                                     </TableCell>
                                 </TableRow>
@@ -1025,20 +1277,32 @@ const BulkSerialEntryPage: React.FC = () => {
                             <TableBody>
                                 {loading ? (
                                     <TableRow>
-                                        <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
+                                        <TableCell colSpan={10} align="center" sx={{ py: 6 }}>
                                             <CircularProgress size={32} />
                                         </TableCell>
                                     </TableRow>
                                 ) : pagedEntries.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={9} align="center" sx={{ py: 6, color: 'text.secondary' }}>
-                                            Chưa có dữ liệu nhập serial hàng loạt
+                                        <TableCell colSpan={10} align="center" sx={{ py: 8, color: 'text.secondary' }}>
+                                            <InboxOutlinedIcon sx={{ fontSize: 48, opacity: 0.4, mb: 1 }} />
+                                            <Typography variant="body2" fontWeight={700} color="text.primary">
+                                                {hasActiveFilters ? 'Không tìm thấy serial phù hợp' : 'Chưa có dữ liệu nhập serial hàng loạt'}
+                                            </Typography>
+                                            <Typography variant="caption" color="text.secondary">
+                                                {hasActiveFilters
+                                                    ? 'Thử thay đổi từ khóa hoặc xóa bộ lọc để xem lại toàn bộ danh sách.'
+                                                    : 'Chọn vật tư và quét/dán serial ở biểu mẫu phía trên để bắt đầu.'}
+                                            </Typography>
                                         </TableCell>
                                     </TableRow>
                                 ) : (
                                     pagedEntries.map((row) => {
                                         const checked = selectedIds.includes(row.id);
                                         const chipStyle = getStatusChipStyle(row.item_status);
+                                        const serialKey = String(row.serial_code || '').trim().toLowerCase();
+                                        const outboundDateText = formatOutboundDate(
+                                            serialKey ? outboundDateMap.get(serialKey)?.date : undefined
+                                        );
                                         return (
                                             <TableRow key={row.id} hover selected={checked}>
                                                 <TableCell padding="checkbox">
@@ -1088,6 +1352,17 @@ const BulkSerialEntryPage: React.FC = () => {
                                                             ...chipStyle,
                                                         }}
                                                     />
+                                                </TableCell>
+                                                <TableCell align="center" sx={{ whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
+                                                    {outboundDateText ? (
+                                                        <Typography variant="caption" fontWeight={700} color="info.main">
+                                                            {outboundDateText}
+                                                        </Typography>
+                                                    ) : (
+                                                        <Typography variant="caption" color="text.disabled">
+                                                            —
+                                                        </Typography>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell align="center">
                                                     <Tooltip title="Xóa dòng này">
@@ -1165,6 +1440,7 @@ const BulkSerialEntryPage: React.FC = () => {
                             height={isMobile ? '100%' : 440}
                             continuous
                             scannedCount={pendingSerials.length}
+                            existingSerials={pendingSerials}
                         />
                     </Box>
                     <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>

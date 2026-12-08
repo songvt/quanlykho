@@ -325,6 +325,7 @@ const InboundForm: React.FC<InboundFormProps> = ({ onSuccess }) => {
                         height={400}
                         continuous
                         scannedCount={scannedSerials.length}
+                        existingSerials={scannedSerials}
                     />
                     <Box textAlign="center" p={2}>
                         <Button

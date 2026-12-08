@@ -32,7 +32,7 @@ import {
     CloudUploadCustomIcon
 } from '../components/Common/BrandIcons';
 import OutboxIcon from '@mui/icons-material/Outbox';
-import { parseSerialInput } from '../utils/serialParser';
+import { parseSerialInput, filterNewSerials } from '../utils/serialParser';
 
 export const Outbound = () => {
     const dispatch = useDispatch<AppDispatch>();
@@ -188,11 +188,16 @@ export const Outbound = () => {
 
     const handleScanSuccess = (decodedText: string) => {
         const newSerials = parseSerialInput(decodedText);
+        if (newSerials.length === 0) return;
         setScannedSerials(prev => {
-            const unique = newSerials.filter(s => !prev.includes(s));
+            const unique = filterNewSerials(newSerials, prev);
+            if (unique.length === 0) {
+                notifyError('Serial này đã có trong danh sách.');
+                return prev;
+            }
+            success(unique.length > 1 ? `Đã quét và tách thành công ${unique.length} serial` : `Đã quét thành công: ${unique[0]}`);
             return [...prev, ...unique];
         });
-        success(newSerials.length > 1 ? `Đã quét và tách thành công ${newSerials.length} serial` : `Đã quét thành công: ${newSerials[0] || decodedText}`);
     };
 
     const staffName = profile?.full_name || '';
@@ -351,6 +356,7 @@ export const Outbound = () => {
                             height={isMobile ? '100%' : 440}
                             continuous
                             scannedCount={scannedSerials.length}
+                            existingSerials={scannedSerials}
                         />
                     </Box>
                     <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>

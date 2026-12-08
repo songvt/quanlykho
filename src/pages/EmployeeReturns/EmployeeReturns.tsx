@@ -749,6 +749,7 @@ const EmployeeReturns = () => {
                             height={isMobile ? '100%' : 440}
                             continuous
                             scannedCount={serials.length}
+                            existingSerials={serials}
                         />
                     </Box>
                     <Box p={1.5} textAlign="center" sx={{ bgcolor: '#0b0f19', borderTop: '1px solid rgba(255,255,255,0.08)' }}>

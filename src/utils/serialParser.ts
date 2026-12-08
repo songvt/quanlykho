@@ -391,6 +391,14 @@ export const isSameSerial = (a: string, b: string): boolean => {
  * Lọc ra các serial mới chưa có trong danh sách
  */
 export const filterNewSerials = (newOnes: string[], existing: string[]): string[] => {
-    const existingLower = new Set(existing.map(s => s.trim().toLowerCase()));
-    return newOnes.filter(s => !existingLower.has(s.trim().toLowerCase()));
+    const seen = new Set(existing.map(s => s.trim().toLowerCase()));
+    const result: string[] = [];
+    for (const item of newOnes) {
+        const trimmed = item.trim();
+        const norm = trimmed.toLowerCase();
+        if (!trimmed || seen.has(norm)) continue;
+        seen.add(norm);
+        result.push(trimmed);
+    }
+    return result;
 };
