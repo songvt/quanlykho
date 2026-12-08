@@ -494,8 +494,8 @@ const ModernSidebar: React.FC<ModernSidebarProps> = ({ isMobile, handleDrawerTog
                             const adminHrSubItems = [
                                 ...(hasPermission('employees.view') ? [{ text: 'Nhân viên', path: '/employees', icon: <Users size={18} /> }] : []),
                                 ...(profile?.role === 'admin' || profile?.role === 'manager' ? [
-                                    { text: 'Phiếu hành chính', path: '/admin-requests', icon: <FileSignature size={18} /> },
-                                    { text: 'Chấm điểm KPI', path: '/kpi-grades', icon: <Target size={18} /> },
+                                    { text: 'Đơn xin nghỉ', path: '/admin-requests', icon: <FileSignature size={18} /> },
+                                    { text: 'Biên bản vi phạm', path: '/kpi-grades', icon: <Target size={18} /> },
                                 ] : [])
                             ];
                             const isGroupActive = ['/employees', '/admin-requests', '/kpi-grades'].includes(location.pathname);

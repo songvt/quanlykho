@@ -71,7 +71,7 @@ const QUICK_ROUTES: QuickRouteItem[] = [
     { title: 'Báo cáo tổng hợp', group: 'Báo cáo', path: '/reports', keywords: 'bao cao xuat nhap ton ban giao', permissions: ['reports.view_all', 'reports.handover'] },
     { title: 'Lịch sử thao tác', group: 'Hệ thống', path: '/action-history', keywords: 'lich su nhat ky log', roles: ['admin', 'manager'] },
     { title: 'Danh sách nhân viên', group: 'Nhân sự', path: '/employees', keywords: 'nhan vien nhan su tai khoan', permissions: ['employees.view', 'employees.manage'] },
-    { title: 'Chấm điểm KPI', group: 'Nhân sự', path: '/kpi-grades', keywords: 'kpi cham diem vi pham', roles: ['admin', 'manager'] },
+    { title: 'Biên bản vi phạm', group: 'Nhân sự', path: '/kpi-grades', keywords: 'kpi cham diem bien ban vi pham', roles: ['admin', 'manager'] },
     { title: 'Hoàn trả hàng hóa', group: 'Kho hàng', path: '/employee-returns', keywords: 'hoan tra thu hoi', permissions: ['returns.view', 'returns.create'] },
     { title: 'Công cụ PDF', group: 'Công cụ', path: '/pdf-tools', keywords: 'pdf gop tach nen', permissions: ['pdf.view'] },
     { title: 'Trợ lý AI', group: 'Công cụ', path: '/ai-assistant', keywords: 'ai tro ly chatbot' },
