@@ -56,7 +56,7 @@ import SerialChips from '../components/Common/SerialChips';
 import QRScanner from '../components/QRScanner';
 import VoiceSearchButton from '../components/VoiceSearchButton';
 import { useScanDetection } from '../hooks/useScanDetection';
-import { filterNewSerials } from '../utils/serialParser';
+import { filterNewSerials, isValidScannedSerialToken } from '../utils/serialParser';
 import { playBeep } from '../utils/audio';
 import { exportStandardReport } from '../utils/excelUtils';
 import {
@@ -186,8 +186,11 @@ const BulkSerialEntryPage: React.FC = () => {
     }, [pendingSerials, previewInputSerials]);
 
     const appendSerialsFromRaw = useCallback(
-        (rawText: string, showToast = true) => {
-            const parsed = splitBulkSerials(rawText);
+        (rawText: string, showToast = true, filterScannedNoise = false) => {
+            const rawParsed = splitBulkSerials(rawText);
+            const parsed = filterScannedNoise
+                ? rawParsed.filter((s) => isValidScannedSerialToken(s))
+                : rawParsed;
             if (parsed.length === 0) return;
 
             const current = pendingSerialsRef.current;
@@ -216,7 +219,7 @@ const BulkSerialEntryPage: React.FC = () => {
 
     const handleScanSuccess = useCallback(
         (decodedText: string) => {
-            appendSerialsFromRaw(decodedText, true);
+            appendSerialsFromRaw(decodedText, true, true);
         },
         [appendSerialsFromRaw]
     );
@@ -224,7 +227,7 @@ const BulkSerialEntryPage: React.FC = () => {
     const handlePhysicalScan = useCallback(
         (code: string) => {
             playBeep();
-            appendSerialsFromRaw(code, true);
+            appendSerialsFromRaw(code, true, true);
             setSerialInput('');
         },
         [appendSerialsFromRaw]

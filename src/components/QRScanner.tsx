@@ -24,7 +24,7 @@ import CameraswitchIcon from '@mui/icons-material/Cameraswitch';
 import BoltIcon from '@mui/icons-material/Bolt';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import { playBeep } from '../utils/audio';
-import { parseSerialInput, filterNewSerials } from '../utils/serialParser';
+import { parseSerialInput, filterNewSerials, isValidScannedSerialToken } from '../utils/serialParser';
 
 // Configure local bundled WASM once at module load (100% offline PWA compatible, zero CDN delay)
 let zxingConfigured = false;
@@ -73,8 +73,8 @@ const LINEAR_1D_FORMATS = [
 const LINEAR_1D_SET = new Set<string>(LINEAR_1D_FORMATS);
 
 /**
- * Filter out false-positive noise strings produced by 1D decoders on blurry/sharpened frames
- * (e.g. "6+@'", ">'", "E=!>'_'", "$&&24", "=GC6IURKXA6+J0A...").
+ * Filter out false-positive noise strings produced by 1D/PDF417/blurry decoders
+ * (e.g. "6+@'", ">'", "WC", "~7", "/59", "E=GCFB2437", "6+J**0M4X2*D7632").
  */
 function isLikelyValidBarcodeValue(rawValue: string, format?: string): boolean {
     const cleaned = Array.from(rawValue)
@@ -89,22 +89,23 @@ function isLikelyValidBarcodeValue(rawValue: string, format?: string): boolean {
 
     const fmt = (format || '').toLowerCase();
     const is1D = LINEAR_1D_SET.has(fmt);
-    const isStructured2D =
-        fmt === 'qr_code' ||
-        fmt === 'data_matrix' ||
-        fmt === 'pdf417' ||
-        /^https?:\/\//i.test(cleaned) ||
-        cleaned.startsWith('{');
-
-    if (is1D || !isStructured2D) {
-        if (is1D && cleaned.length < 5) return false;
-        // Reject strings containing noise punctuation typical of misread 1D bars
-        if (/['"`?&^${}[\]><!#@~=\\|;*+]/.test(cleaned)) return false;
-        const alnumCount = (cleaned.match(/[A-Za-z0-9]/g) || []).length;
-        if (alnumCount / cleaned.length < 0.75) return false;
+    if (is1D) {
+        return cleaned.length >= 5 && isValidScannedSerialToken(cleaned);
     }
 
-    return true;
+    // Allow URLs / JSON payloads in QR codes
+    if (/^https?:\/\//i.test(cleaned) || cleaned.startsWith('{')) {
+        return true;
+    }
+
+    // For 2D serial / multi-serial labels (QR / DataMatrix / PDF417), validate tokens
+    const tokens = cleaned.split(/[\r\n\t\s,;|]+/).map((t) => t.trim()).filter(Boolean);
+    if (tokens.length === 0) return false;
+    if (tokens.length === 1) {
+        return isValidScannedSerialToken(tokens[0]);
+    }
+    const validCount = tokens.filter((t) => isValidScannedSerialToken(t)).length;
+    return validCount > 0 && validCount / tokens.length >= 0.7;
 }
 
 const TWO_D_FORMATS = [
@@ -532,8 +533,8 @@ const QRScanner = ({
 
             const now = Date.now();
             const fmt = (barcode.format || '').toLowerCase();
-            // Require 2-frame consensus within 700ms for 1D barcodes to eliminate single-frame false positives
-            if (LINEAR_1D_SET.has(fmt)) {
+            // Require 2-frame consensus within 700ms for 1D, PDF417, or unknown-format barcodes
+            if (LINEAR_1D_SET.has(fmt) || fmt === 'pdf417' || !fmt) {
                 const prev = pending1DConfirmRef.current;
                 if (prev.value !== decodedText || now - prev.time > 700) {
                     pending1DConfirmRef.current = { value: decodedText, time: now };

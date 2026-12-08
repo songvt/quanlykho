@@ -390,6 +390,26 @@ export const isSameSerial = (a: string, b: string): boolean => {
 /**
  * Lọc ra các serial mới chưa có trong danh sách
  */
+export const isValidScannedSerialToken = (token: string): boolean => {
+    const cleaned = Array.from(token)
+        .filter((ch) => {
+            const code = ch.charCodeAt(0);
+            return code >= 32 && code !== 127;
+        })
+        .join('')
+        .trim();
+
+    if (cleaned.length < 4) return false;
+    if (!/[A-Za-z0-9]/.test(cleaned)) return false;
+    // Reject tokens starting or ending with punctuation like "/59" or "CTU9A=."
+    if (/^[-_./:]|[-_./:]$/.test(cleaned)) return false;
+    // Reject noise punctuation typical of misread barcodes
+    if (/['"`?&^${}[\]><!#@~=\\|;*+()]/.test(cleaned)) return false;
+
+    const alnumCount = (cleaned.match(/[A-Za-z0-9]/g) || []).length;
+    return alnumCount / cleaned.length >= 0.75;
+};
+
 export const filterNewSerials = (newOnes: string[], existing: string[]): string[] => {
     const seen = new Set(existing.map(s => s.trim().toLowerCase()));
     const result: string[] = [];
