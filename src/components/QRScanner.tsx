@@ -61,8 +61,6 @@ const TARGET_FORMATS = [
     'ean_13',
     'ean_8',
     'pdf417',
-    'codabar',
-    'itf',
 ] as const;
 
 const LINEAR_1D_FORMATS = [
@@ -70,9 +68,44 @@ const LINEAR_1D_FORMATS = [
     'code_39',
     'ean_13',
     'ean_8',
-    'codabar',
-    'itf',
 ] as const;
+
+const LINEAR_1D_SET = new Set<string>(LINEAR_1D_FORMATS);
+
+/**
+ * Filter out false-positive noise strings produced by 1D decoders on blurry/sharpened frames
+ * (e.g. "6+@'", ">'", "E=!>'_'", "$&&24", "=GC6IURKXA6+J0A...").
+ */
+function isLikelyValidBarcodeValue(rawValue: string, format?: string): boolean {
+    const cleaned = Array.from(rawValue)
+        .filter((ch) => {
+            const code = ch.charCodeAt(0);
+            return code >= 32 && code !== 127;
+        })
+        .join('')
+        .trim();
+    if (cleaned.length < 4) return false;
+    if (!/[A-Za-z0-9]/.test(cleaned)) return false;
+
+    const fmt = (format || '').toLowerCase();
+    const is1D = LINEAR_1D_SET.has(fmt);
+    const isStructured2D =
+        fmt === 'qr_code' ||
+        fmt === 'data_matrix' ||
+        fmt === 'pdf417' ||
+        /^https?:\/\//i.test(cleaned) ||
+        cleaned.startsWith('{');
+
+    if (is1D || !isStructured2D) {
+        if (is1D && cleaned.length < 5) return false;
+        // Reject strings containing noise punctuation typical of misread 1D bars
+        if (/['"`?&^${}[\]><!#@~=\\|;*+]/.test(cleaned)) return false;
+        const alnumCount = (cleaned.match(/[A-Za-z0-9]/g) || []).length;
+        if (alnumCount / cleaned.length < 0.75) return false;
+    }
+
+    return true;
+}
 
 const TWO_D_FORMATS = [
     'data_matrix',
@@ -402,6 +435,7 @@ const QRScanner = ({
     const scanLockedRef = useRef(false);
     const lastDuplicateNoticeRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
     const sessionScannedRef = useRef<Set<string>>(new Set());
+    const pending1DConfirmRef = useRef<{ value: string; time: number }>({ value: '', time: 0 });
 
     const existingSerialsRef = useRef<string[] | undefined>(existingSerials);
     useEffect(() => {
@@ -494,8 +528,20 @@ const QRScanner = ({
         (barcode: DetectedBarcodeLike, sourceW: number, sourceH: number) => {
             const decodedText = barcode.rawValue.trim();
             if (!decodedText) return;
+            if (!isLikelyValidBarcodeValue(decodedText, barcode.format)) return;
 
             const now = Date.now();
+            const fmt = (barcode.format || '').toLowerCase();
+            // Require 2-frame consensus within 700ms for 1D barcodes to eliminate single-frame false positives
+            if (LINEAR_1D_SET.has(fmt)) {
+                const prev = pending1DConfirmRef.current;
+                if (prev.value !== decodedText || now - prev.time > 700) {
+                    pending1DConfirmRef.current = { value: decodedText, time: now };
+                    return;
+                }
+                pending1DConfirmRef.current = { value: '', time: 0 };
+            }
+
             const isContinuous = continuousRef.current;
             // AppSheet-grade responsiveness:
             // - Different code in continuous mode: 180ms (up to 5+ scans/sec!)
