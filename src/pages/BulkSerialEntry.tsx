@@ -368,10 +368,12 @@ const BulkSerialEntryPage: React.FC = () => {
             return;
         }
         try {
+            const productCodeById = new Map(products.map((p) => [p.id, p.item_code || '']));
             const summaryMap = new Map<string, {
                 entry_date: string;
                 sort_date: string;
                 district: string;
+                item_code: string;
                 product_name: string;
                 quantity: number;
                 unit_price: number;
@@ -385,9 +387,10 @@ const BulkSerialEntryPage: React.FC = () => {
                 const qty = Number(row.quantity) || 1;
                 const price = Number(row.unit_price) || 0;
                 const dist = row.district || '-';
+                const itemCode = String(row.item_code || productCodeById.get(row.product_id) || '-').trim() || '-';
                 const prodName = row.product_name || '-';
 
-                const sumKey = `${entryDateOnly}|${dist}|${prodName}`;
+                const sumKey = `${entryDateOnly}|${dist}|${itemCode}|${prodName}`;
                 const existingSum = summaryMap.get(sumKey);
                 const [dPart = '00', mPart = '00', yPart = '0000'] = entryDateOnly.split('/');
                 const sortDate = `${yPart}-${mPart}-${dPart}`;
@@ -399,6 +402,7 @@ const BulkSerialEntryPage: React.FC = () => {
                         entry_date: entryDateOnly,
                         sort_date: sortDate,
                         district: dist,
+                        item_code: itemCode,
                         product_name: prodName,
                         quantity: qty,
                         unit_price: price,
@@ -409,6 +413,7 @@ const BulkSerialEntryPage: React.FC = () => {
                 return {
                     stt: idx + 1,
                     entry_time: formattedEntry,
+                    item_code: itemCode,
                     product_name: prodName,
                     serial_code: String(row.serial_code || ''),
                     quantity: qty,
@@ -429,6 +434,7 @@ const BulkSerialEntryPage: React.FC = () => {
                     stt: idx + 1,
                     entry_date: item.entry_date,
                     district: item.district,
+                    item_code: item.item_code,
                     product_name: item.product_name,
                     quantity: item.quantity,
                     unit_price: item.unit_price,
@@ -446,6 +452,7 @@ const BulkSerialEntryPage: React.FC = () => {
                 [
                     { header: 'STT', key: 'stt', width: 7, align: 'center' },
                     { header: 'Thời gian', key: 'entry_time', width: 20, align: 'center' },
+                    { header: 'Mã hàng', key: 'item_code', width: 16, align: 'center' },
                     { header: 'Tên vật tư', key: 'product_name', width: 34, align: 'left' },
                     { header: 'Serial', key: 'serial_code', width: 24, align: 'left' },
                     { header: 'SL', key: 'quantity', width: 8, align: 'center', numFmt: '#,##0' },
@@ -465,6 +472,7 @@ const BulkSerialEntryPage: React.FC = () => {
                             { header: 'STT', key: 'stt', width: 7, align: 'center' },
                             { header: 'Ngày', key: 'entry_date', width: 14, align: 'center' },
                             { header: 'Quận/Huyện', key: 'district', width: 14, align: 'center' },
+                            { header: 'Mã hàng', key: 'item_code', width: 16, align: 'center' },
                             { header: 'Tên mặt hàng', key: 'product_name', width: 36, align: 'left' },
                             { header: 'Số lượng', key: 'quantity', width: 12, align: 'center', numFmt: '#,##0', bold: true },
                             { header: 'Đơn giá', key: 'unit_price', width: 16, align: 'center', numFmt: '#,##0', textColor: 'FFDC2626' },
