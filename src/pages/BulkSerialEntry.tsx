@@ -49,7 +49,6 @@ import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 
 import type { RootState, AppDispatch } from '../store';
 import { fetchProducts } from '../store/slices/productsSlice';
-import { fetchTransactions } from '../store/slices/transactionsSlice';
 import { useNotification } from '../contexts/NotificationContext';
 import PageHeader from '../components/Common/PageHeader';
 import SerialChips from '../components/Common/SerialChips';
@@ -71,15 +70,9 @@ import {
 const formatCurrency = (val: number) =>
     new Intl.NumberFormat('vi-VN').format(Number(val) || 0);
 
-const formatOutboundDate = (value?: string | null): string => {
-    if (!value) return '';
-    const trimmed = String(value).trim();
-    const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (dateOnlyMatch) {
-        return `${dateOnlyMatch[3]}/${dateOnlyMatch[2]}/${dateOnlyMatch[1]}`;
-    }
-    const formatted = formatEntryTime(trimmed);
-    return formatted === '-' ? '' : formatted;
+const formatEntryDateOnly = (value?: string | null): string => {
+    const formatted = formatEntryTime(value);
+    return formatted !== '-' ? formatted.slice(0, 10) : '';
 };
 
 const BulkSerialEntryPage: React.FC = () => {
@@ -87,7 +80,6 @@ const BulkSerialEntryPage: React.FC = () => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const { items: products, status: productStatus } = useSelector((state: RootState) => state.products);
-    const { items: transactions, status: transactionsStatus } = useSelector((state: RootState) => state.transactions);
     const { profile } = useSelector((state: RootState) => state.auth);
     const { success, error: notifyError, warning: notifyWarning } = useNotification();
 
@@ -144,32 +136,7 @@ const BulkSerialEntryPage: React.FC = () => {
         if (productStatus === 'idle') {
             dispatch(fetchProducts());
         }
-        if (transactionsStatus === 'idle') {
-            dispatch(fetchTransactions());
-        }
-    }, [productStatus, transactionsStatus, dispatch]);
-
-    const buildOutboundDateMap = useCallback((txList: typeof transactions) => {
-        const map = new Map<string, { date: string; ts: number }>();
-        for (const t of txList) {
-            const rawDate = t.date || (t as any).outbound_date;
-            if (!rawDate) continue;
-            if (t.type !== 'outbound' && !(t as any).outbound_date) continue;
-            if (!t.serial_code) continue;
-
-            const ts = new Date(rawDate).getTime() || 0;
-            const serials = splitBulkSerials(t.serial_code);
-            for (const s of serials) {
-                const key = s.trim().toLowerCase();
-                if (!key) continue;
-                const existing = map.get(key);
-                if (!existing || ts >= existing.ts) {
-                    map.set(key, { date: String(rawDate), ts });
-                }
-            }
-        }
-        return map;
-    }, []);
+    }, [productStatus, dispatch]);
 
     useEffect(() => {
         loadEntries();
@@ -393,11 +360,6 @@ const BulkSerialEntryPage: React.FC = () => {
         }
     };
 
-    const outboundDateMap = useMemo(
-        () => buildOutboundDateMap(transactions),
-        [transactions, buildOutboundDateMap]
-    );
-
     const hasActiveFilters = Boolean(searchText.trim() || filterDistrict || filterStatus);
 
     const handleResetFilters = () => {
@@ -413,47 +375,116 @@ const BulkSerialEntryPage: React.FC = () => {
             return;
         }
         try {
-            let activeOutboundMap = outboundDateMap;
-            if (transactions.length === 0 && transactionsStatus !== 'succeeded') {
-                const txList = await dispatch(fetchTransactions()).unwrap().catch(() => []);
-                activeOutboundMap = buildOutboundDateMap(txList);
-            }
+            const summaryMap = new Map<string, {
+                entry_date: string;
+                sort_date: string;
+                district: string;
+                product_name: string;
+                quantity: number;
+                unit_price: number;
+                total_amount: number;
+            }>();
 
             const exportRows = filteredEntries.map((row, idx) => {
-                const serialKey = String(row.serial_code || '').trim().toLowerCase();
-                const outboundInfo = serialKey ? activeOutboundMap.get(serialKey) : undefined;
+                const rawEntryTime = row.entry_time || row.created_at;
+                const formattedEntry = formatEntryTime(rawEntryTime);
+                const entryDateOnly = formatEntryDateOnly(rawEntryTime) || '-';
+                const qty = Number(row.quantity) || 1;
+                const price = Number(row.unit_price) || 0;
+                const dist = row.district || '-';
+                const prodName = row.product_name || '-';
+
+                const sumKey = `${entryDateOnly}|${dist}|${prodName}`;
+                const existingSum = summaryMap.get(sumKey);
+                const [dPart = '00', mPart = '00', yPart = '0000'] = entryDateOnly.split('/');
+                const sortDate = `${yPart}-${mPart}-${dPart}`;
+                if (existingSum) {
+                    existingSum.quantity += qty;
+                    existingSum.total_amount += price * qty;
+                } else {
+                    summaryMap.set(sumKey, {
+                        entry_date: entryDateOnly,
+                        sort_date: sortDate,
+                        district: dist,
+                        product_name: prodName,
+                        quantity: qty,
+                        unit_price: price,
+                        total_amount: price * qty,
+                    });
+                }
+
                 return {
                     stt: idx + 1,
-                    entry_time: formatEntryTime(row.entry_time),
-                    product_name: row.product_name,
+                    entry_time: formattedEntry,
+                    product_name: prodName,
                     serial_code: String(row.serial_code || ''),
-                    quantity: Number(row.quantity) || 1,
-                    unit_price: Number(row.unit_price) || 0,
-                    district: row.district,
+                    quantity: qty,
+                    unit_price: price,
+                    district: dist,
                     item_status: row.item_status,
-                    outbound_date: formatOutboundDate(outboundInfo?.date),
+                    entry_date: entryDateOnly === '-' ? '' : entryDateOnly,
                 };
             });
+
+            const summaryRows = Array.from(summaryMap.values())
+                .sort((a, b) => {
+                    if (a.sort_date !== b.sort_date) return b.sort_date.localeCompare(a.sort_date);
+                    if (a.district !== b.district) return a.district.localeCompare(b.district, 'vi');
+                    return a.product_name.localeCompare(b.product_name, 'vi');
+                })
+                .map((item, idx) => ({
+                    stt: idx + 1,
+                    entry_date: item.entry_date,
+                    district: item.district,
+                    product_name: item.product_name,
+                    quantity: item.quantity,
+                    unit_price: item.unit_price,
+                    total_amount: item.total_amount,
+                }));
+
+            const totalSummaryQty = summaryRows.reduce((s, r) => s + r.quantity, 0);
+            const totalSummaryAmount = summaryRows.reduce((s, r) => s + r.total_amount, 0);
 
             const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
             await exportStandardReport(
                 exportRows,
                 `Bao_Cao_Nhap_Serial_Hang_Loat_${today}.xlsx`,
-                'BÁO CÁO NHẬP SERIAL HÀNG LOẠT',
+                'BÁO CÁO NHẬP KHO TỪ CẤP TRÊN',
                 [
                     { header: 'STT', key: 'stt', width: 7, align: 'center' },
                     { header: 'Thời gian', key: 'entry_time', width: 20, align: 'center' },
                     { header: 'Tên vật tư', key: 'product_name', width: 34, align: 'left' },
                     { header: 'Serial', key: 'serial_code', width: 24, align: 'left' },
-                    { header: 'SL', key: 'quantity', width: 8, align: 'center' },
-                    { header: 'Đơn giá', key: 'unit_price', width: 16, align: 'right' },
+                    { header: 'SL', key: 'quantity', width: 8, align: 'center', numFmt: '#,##0' },
+                    { header: 'Đơn giá', key: 'unit_price', width: 16, align: 'center', numFmt: '#,##0', textColor: 'FFDC2626' },
                     { header: 'Quận/Huyện', key: 'district', width: 14, align: 'center' },
                     { header: 'Trạng thái', key: 'item_status', width: 22, align: 'center' },
-                    { header: 'Ngày xuất', key: 'outbound_date', width: 20, align: 'center' },
+                    { header: 'Ngày nhập', key: 'entry_date', width: 16, align: 'center' },
                 ],
-                profile?.full_name || 'Admin'
+                profile?.full_name || 'Admin',
+                [
+                    {
+                        sheetName: 'Tổng hợp báo cáo',
+                        reportTitle: 'TỔNG HỢP BÁO CÁO NHẬP KHO TỪ CẤP TRÊN THEO NGÀY, QUẬN & MẶT HÀNG',
+                        placeFirst: true,
+                        data: summaryRows,
+                        columns: [
+                            { header: 'STT', key: 'stt', width: 7, align: 'center' },
+                            { header: 'Ngày', key: 'entry_date', width: 14, align: 'center' },
+                            { header: 'Quận/Huyện', key: 'district', width: 14, align: 'center' },
+                            { header: 'Tên mặt hàng', key: 'product_name', width: 36, align: 'left' },
+                            { header: 'Số lượng', key: 'quantity', width: 12, align: 'center', numFmt: '#,##0', bold: true },
+                            { header: 'Đơn giá', key: 'unit_price', width: 16, align: 'center', numFmt: '#,##0', textColor: 'FFDC2626' },
+                            { header: 'Thành tiền', key: 'total_amount', width: 18, align: 'right', numFmt: '#,##0', bold: true },
+                        ],
+                        summaryTotals: {
+                            quantity: totalSummaryQty,
+                            total_amount: totalSummaryAmount,
+                        },
+                    },
+                ]
             );
-            success(`Đã xuất báo cáo Excel (${exportRows.length} dòng)`);
+            success(`Đã xuất báo cáo Excel (${exportRows.length} dòng chi tiết, ${summaryRows.length} dòng tổng hợp)`);
         } catch (err: any) {
             notifyError(err?.message || 'Lỗi khi xuất file Excel');
         }
@@ -476,7 +507,7 @@ const BulkSerialEntryPage: React.FC = () => {
             sx={{ maxWidth: '100%', mx: 'auto', width: '100%', overflowX: 'hidden' }}
         >
             <PageHeader
-                title="NHẬP SERIAL HÀNG LOẠT"
+                title="NHẬP SERIAL"
                 icon={<PlaylistAddCheckIcon sx={{ fontSize: 26 }} />}
                 gradientType="blue"
                 actions={
@@ -514,7 +545,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                 flex: { xs: '1 1 auto', sm: '0 0 auto' },
                             }}
                         >
-                            {isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ Sheet'}
+                            {isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ'}
                         </Button>
                         <Button
                             variant="contained"
@@ -579,7 +610,7 @@ const BulkSerialEntryPage: React.FC = () => {
                         </Box>
                         <Box>
                             <Typography variant="subtitle1" fontWeight={800} color="text.primary" lineHeight={1.2}>
-                                Thông tin vật tư &amp; phân loại
+                                Thông tin vật tư &amp; hàng hóa
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
                                 Chọn sản phẩm, kho quận/huyện và trạng thái áp dụng cho toàn bộ serial
@@ -721,14 +752,9 @@ const BulkSerialEntryPage: React.FC = () => {
                                     >
                                         2
                                     </Box>
-                                    <Box>
-                                        <Typography variant="body2" fontWeight={700} color="text.primary">
-                                            Danh sách Serial / Serial chùm
-                                        </Typography>
-                                        <Typography variant="caption" color="text.secondary">
-                                            Quét QR liên tiếp, máy quét USB/Bluetooth hoặc dán nhiều dòng từ Excel
-                                        </Typography>
-                                    </Box>
+                                    <Typography variant="body2" fontWeight={700} color="text.primary">
+                                        Danh sách Serial
+                                    </Typography>
                                 </Stack>
 
                                 <Stack
@@ -852,11 +878,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                             </strong>
                                         </Typography>
                                     )
-                                ) : (
-                                    <Typography variant="caption" color="text.secondary">
-                                        Mỗi serial được tách thành 1 dòng độc lập (SL = 1), tự động gắn thời gian nhập.
-                                    </Typography>
-                                )}
+                                ) : null}
                             </Box>
                             <Stack direction="row" spacing={1.25} justifyContent="flex-end">
                                 {(pendingSerials.length > 0 || serialInput.trim()) && (
@@ -889,9 +911,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                         boxShadow: effectiveSerials.length > 0 ? '0 4px 14px rgba(37, 99, 235, 0.35)' : 'none',
                                     }}
                                 >
-                                    {isSaving
-                                        ? 'Đang lưu...'
-                                        : `Lưu ${effectiveSerials.length > 0 ? `${effectiveSerials.length} ` : ''}dòng serial`}
+                                    {isSaving ? 'Đang lưu...' : 'Lưu'}
                                 </Button>
                             </Stack>
                         </Stack>
@@ -1133,10 +1153,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                 {pagedEntries.map((row) => {
                                     const checked = selectedIds.includes(row.id);
                                     const chipStyle = getStatusChipStyle(row.item_status);
-                                    const serialKey = String(row.serial_code || '').trim().toLowerCase();
-                                    const outboundDateText = formatOutboundDate(
-                                        serialKey ? outboundDateMap.get(serialKey)?.date : undefined
-                                    );
+                                    const entryDateText = formatEntryDateOnly(row.entry_time || row.created_at);
                                     return (
                                         <Card
                                             key={row.id}
@@ -1205,9 +1222,9 @@ const BulkSerialEntryPage: React.FC = () => {
                                                         <Typography variant="caption" color="text.secondary">
                                                             Đơn giá: <Box component="strong" sx={{ color: 'text.primary' }}>{formatCurrency(row.unit_price)} đ</Box>
                                                         </Typography>
-                                                        {outboundDateText && (
+                                                        {entryDateText && (
                                                             <Typography variant="caption" color="info.main" fontWeight={600}>
-                                                                Xuất: {outboundDateText}
+                                                                Ngày nhập: {entryDateText}
                                                             </Typography>
                                                         )}
                                                     </Stack>
@@ -1270,7 +1287,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                         Trạng thái
                                     </TableCell>
                                     <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                                        Ngày xuất
+                                        Ngày nhập
                                     </TableCell>
                                     <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'background.paper', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                                         Xóa
@@ -1302,10 +1319,7 @@ const BulkSerialEntryPage: React.FC = () => {
                                     pagedEntries.map((row) => {
                                         const checked = selectedIds.includes(row.id);
                                         const chipStyle = getStatusChipStyle(row.item_status);
-                                        const serialKey = String(row.serial_code || '').trim().toLowerCase();
-                                        const outboundDateText = formatOutboundDate(
-                                            serialKey ? outboundDateMap.get(serialKey)?.date : undefined
-                                        );
+                                        const entryDateText = formatEntryDateOnly(row.entry_time || row.created_at);
                                         return (
                                             <TableRow key={row.id} hover selected={checked}>
                                                 <TableCell padding="checkbox">
@@ -1357,9 +1371,9 @@ const BulkSerialEntryPage: React.FC = () => {
                                                     />
                                                 </TableCell>
                                                 <TableCell align="center" sx={{ whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
-                                                    {outboundDateText ? (
+                                                    {entryDateText ? (
                                                         <Typography variant="caption" fontWeight={700} color="info.main">
-                                                            {outboundDateText}
+                                                            {entryDateText}
                                                         </Typography>
                                                     ) : (
                                                         <Typography variant="caption" color="text.disabled">

@@ -158,6 +158,10 @@ export const GoogleSheetService = {
         return apiRequest(options?.all ? 'transactions?all=true' : 'transactions');
     },
 
+    async fetchOutboundTransactionsAll(): Promise<Transaction[]> {
+        return apiRequest('transactions?type=outbound&all=true');
+    },
+
     async createInboundTransaction(transaction: Omit<Transaction, 'id' | 'type' | 'group_name' | 'total_price' | 'date' | 'product'>) {
         return apiRequest('transactions', {
             method: 'POST',

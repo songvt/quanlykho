@@ -245,15 +245,26 @@ export default async function handler(req: RequestWithSession, res: VercelRespon
 
             let syncQueued = true;
             try {
-                const { error: queueError } = await db.from('gs_sync_queue').insert({
-                    table_name: TABLE_NAME,
-                    action: 'delete',
-                    payload: { ids },
-                });
-                if (queueError) throw queueError;
+                if (ids.length > 5) {
+                    // Khi xóa nhiều dòng, dùng replace toàn bảng để tránh timeout/rate-limit xóa từng dòng trên Google Sheets
+                    const remainingRows = await fetchAllBulkSerialEntries(db);
+                    const { error: queueError } = await db.from('gs_sync_queue').insert({
+                        table_name: TABLE_NAME,
+                        action: 'replace',
+                        payload: remainingRows,
+                    });
+                    if (queueError) throw queueError;
+                } else {
+                    const { error: queueError } = await db.from('gs_sync_queue').insert({
+                        table_name: TABLE_NAME,
+                        action: 'delete',
+                        payload: { ids },
+                    });
+                    if (queueError) throw queueError;
+                }
                 await Promise.race([
                     runSyncQueue().catch((err) => console.error('[BulkSerial Delete Sync Trigger] Error:', err)),
-                    new Promise((resolve) => setTimeout(resolve, 4500)),
+                    new Promise((resolve) => setTimeout(resolve, 8500)),
                 ]);
             } catch (queueErr) {
                 console.error('[BulkSerial Delete Queue Error]:', queueErr);

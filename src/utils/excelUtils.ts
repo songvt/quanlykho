@@ -126,17 +126,30 @@ export interface ReportColumn {
     key: string;
     width?: number;
     align?: 'left' | 'center' | 'right';
+    numFmt?: string;
+    textColor?: string;
+    bold?: boolean;
 }
 
-export const exportStandardReport = async (
+export interface ExtraReportSheet {
+    sheetName: string;
+    data: any[];
+    reportTitle: string;
+    columns: ReportColumn[];
+    summaryTotals?: Record<string, number | string>;
+    placeFirst?: boolean;
+}
+
+const populateReportSheet = (
+    workbook: ExcelJS.Workbook,
+    sheetName: string,
     data: any[],
-    fileName: string,
     reportTitle: string,
     columns: ReportColumn[],
-    reporterName: string = 'Admin'
+    reporterName: string,
+    summaryTotals?: Record<string, number | string>
 ) => {
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Sheet1', {
+    const sheet = workbook.addWorksheet(sheetName, {
         pageSetup: {
             paperSize: 9, // A4
             orientation: 'portrait',
@@ -154,43 +167,36 @@ export const exportStandardReport = async (
     const year = dateObj.getFullYear();
     const totalCols = columns.length;
 
-    // Auto-calculate column widths based on data
-    const getTextWidth = (text: string) => {
-        return text ? text.toString().length : 0;
+    const getTextWidth = (text: any) => {
+        return text !== null && text !== undefined ? text.toString().length : 0;
     };
 
     const maxLengths: { [key: string]: number } = {};
-    columns.forEach(col => maxLengths[col.key] = col.header.length + 2); // Init with header length
+    columns.forEach(col => { maxLengths[col.key] = col.header.length + 2; });
 
     data.forEach(item => {
         columns.forEach(col => {
             const val = item[col.key];
             const len = getTextWidth(val);
             if (len > maxLengths[col.key]) {
-                // Special handling for specific columns
                 if (col.key === 'serial') {
-                    maxLengths[col.key] = Math.min(len, 12); // Narrow Serial
+                    maxLengths[col.key] = Math.min(len, 12);
                 } else if (col.key === 'receiver') {
-                    maxLengths[col.key] = Math.min(len, 40); // Allow receiver to grow
+                    maxLengths[col.key] = Math.min(len, 40);
                 } else {
-                    maxLengths[col.key] = Math.min(len, 50); // Default Cap
+                    maxLengths[col.key] = Math.min(len, 50);
                 }
             }
         });
     });
 
-    // Apply widths
     sheet.columns = columns.map(c => {
         let finalWidth = Math.max(c.width || 10, maxLengths[c.key] + 2);
-
-        // Force specific overrides if needed
-        if (c.key === 'receiver') finalWidth = Math.max(finalWidth, 30); // Min width for Receiver
-        if (c.key === 'serial') finalWidth = 14; // Fixed width for Serial to force wrap
-
+        if (c.key === 'receiver') finalWidth = Math.max(finalWidth, 30);
+        if (c.key === 'serial') finalWidth = 14;
         return { key: c.key, width: finalWidth };
     });
 
-    // Styles
     const borderStyle: Partial<ExcelJS.Borders> = {
         top: { style: 'thin', color: { argb: 'FF000000' } }, left: { style: 'thin', color: { argb: 'FF000000' } },
         bottom: { style: 'thin', color: { argb: 'FF000000' } }, right: { style: 'thin', color: { argb: 'FF000000' } }
@@ -201,12 +207,8 @@ export const exportStandardReport = async (
     const fontHeader = { name: 'Times New Roman', bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
     const headerFill: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
 
-    // --- HEADER --- (Simplified for generic 5-10 col reports)
-    // We will merge roughly half-half for Left/Right header info
     const midPoint = Math.floor(totalCols / 2);
 
-    // Left Header
-    // ... (Keep existing header code logic, ensuring alignment) ...
     sheet.mergeCells(1, 1, 1, midPoint);
     const cA1 = sheet.getCell(1, 1);
     cA1.value = 'TRUNG TÂM ACT KHU VỰC BẮC SÀI GÒN';
@@ -219,7 +221,6 @@ export const exportStandardReport = async (
     cA2.font = { ...fontBoldBlue, size: 9 };
     cA2.alignment = { horizontal: 'left' };
 
-    // Right Header
     sheet.mergeCells(1, midPoint + 1, 1, totalCols);
     const cRight1 = sheet.getCell(1, midPoint + 1);
     cRight1.value = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM';
@@ -232,7 +233,6 @@ export const exportStandardReport = async (
     cRight2.font = { ...fontBoldBlue, size: 10 };
     cRight2.alignment = { horizontal: 'center' };
 
-    // Title
     sheet.mergeCells(4, 1, 4, totalCols);
     const cTitle = sheet.getCell(4, 1);
     cTitle.value = reportTitle.toUpperCase();
@@ -248,7 +248,6 @@ export const exportStandardReport = async (
 
     sheet.addRow([]);
 
-    // --- TABLE HEADER ---
     const headerRow = sheet.addRow(columns.map(c => c.header));
     headerRow.height = 30;
     headerRow.eachCell((cell) => {
@@ -258,7 +257,6 @@ export const exportStandardReport = async (
         cell.border = borderStyle as any;
     });
 
-    // --- DATA ---
     data.forEach((item, index) => {
         const rowValues = columns.map((col) => {
             if (col.key === 'stt') return index + 1;
@@ -266,28 +264,61 @@ export const exportStandardReport = async (
         });
         const row = sheet.addRow(rowValues);
         for (let i = 1; i <= totalCols; i++) {
+            const colDef = columns[i - 1];
             const cell = row.getCell(i);
-            cell.font = fontNormal;
+            cell.font = {
+                ...fontNormal,
+                ...(colDef.textColor ? { color: { argb: colDef.textColor } } : {}),
+                ...(colDef.bold ? { bold: true } : {}),
+            };
+            if (colDef.numFmt) {
+                cell.numFmt = colDef.numFmt;
+            }
             cell.border = borderStyle as any;
-            cell.alignment = { vertical: 'middle', wrapText: true, horizontal: columns[i - 1].align || 'left' };
+            cell.alignment = { vertical: 'middle', wrapText: true, horizontal: colDef.align || 'left' };
         }
         const colWidths = columns.map(c => ({ width: sheet.getColumn(c.key).width || c.width || 10 }));
         row.height = calculateRowHeight(row, colWidths, 22, 14);
     });
 
+    if (summaryTotals) {
+        const summaryValues = columns.map((col, idx) => {
+            if (col.key in summaryTotals) return summaryTotals[col.key];
+            if (idx === 0) return '';
+            if (idx === 1) return 'TỔNG CỘNG';
+            return '';
+        });
+        const summaryRow = sheet.addRow(summaryValues);
+        summaryRow.height = 26;
+        for (let i = 1; i <= totalCols; i++) {
+            const colDef = columns[i - 1];
+            const cell = summaryRow.getCell(i);
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } };
+            cell.font = {
+                ...fontNormal,
+                bold: true,
+                ...(colDef.textColor && colDef.key in summaryTotals ? { color: { argb: colDef.textColor } } : {}),
+            };
+            if (colDef.numFmt && typeof cell.value === 'number') {
+                cell.numFmt = colDef.numFmt;
+            }
+            cell.border = borderStyle as any;
+            cell.alignment = {
+                vertical: 'middle',
+                horizontal: i === 2 ? 'center' : (colDef.align || 'left'),
+            };
+        }
+    }
+
     sheet.addRow([]);
 
-    // --- FOOTER ---
     const lastRow = sheet.rowCount + 1;
     if (totalCols >= 6) {
-        sheet.mergeCells(lastRow, 1, lastRow, 3); // Left Signature (Optional)
-        sheet.mergeCells(lastRow, totalCols - 2, lastRow, totalCols); // Right Signature (Reporter)
+        sheet.mergeCells(lastRow, 1, lastRow, 3);
+        sheet.mergeCells(lastRow, totalCols - 2, lastRow, totalCols);
     } else if (totalCols >= 4) {
-        sheet.mergeCells(lastRow, 1, lastRow, 2); 
+        sheet.mergeCells(lastRow, 1, lastRow, 2);
         sheet.mergeCells(lastRow, totalCols - 1, lastRow, totalCols);
-    } else {
-        // Very few columns, avoid merging multiple cells
-        // Fallback to single cells if needed, or don't merge
     }
 
     const cSigRight = sheet.getCell(lastRow, totalCols >= 4 ? (totalCols >= 6 ? totalCols - 2 : totalCols - 1) : totalCols);
@@ -305,9 +336,50 @@ export const exportStandardReport = async (
     cNameRight.value = reporterName;
     cNameRight.font = { ...fontNormal, bold: true };
     cNameRight.alignment = { horizontal: 'center' };
+};
+
+export const exportStandardReport = async (
+    data: any[],
+    fileName: string,
+    reportTitle: string,
+    columns: ReportColumn[],
+    reporterName: string = 'Admin',
+    extraSheets?: ExtraReportSheet[],
+    summaryTotals?: Record<string, number | string>
+) => {
+    const workbook = new ExcelJS.Workbook();
+    const beforeSheets = extraSheets?.filter(s => s.placeFirst) || [];
+    const afterSheets = extraSheets?.filter(s => !s.placeFirst) || [];
+
+    for (const extra of beforeSheets) {
+        populateReportSheet(
+            workbook,
+            extra.sheetName,
+            extra.data,
+            extra.reportTitle,
+            extra.columns,
+            reporterName,
+            extra.summaryTotals
+        );
+    }
+
+    populateReportSheet(workbook, 'Chi tiết', data, reportTitle, columns, reporterName, summaryTotals);
+
+    for (const extra of afterSheets) {
+        populateReportSheet(
+            workbook,
+            extra.sheetName,
+            extra.data,
+            extra.reportTitle,
+            extra.columns,
+            reporterName,
+            extra.summaryTotals
+        );
+    }
 
     const buffer = await workbook.xlsx.writeBuffer();
-    downloadAsDataUri(buffer, `${fileName}.xlsx`);
+    const outName = fileName.toLowerCase().endsWith('.xlsx') ? fileName : `${fileName}.xlsx`;
+    downloadAsDataUri(buffer, outName);
 };
 
 // --- LEGACY EXPORTS (converted to ExcelJS) ---

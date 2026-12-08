@@ -337,7 +337,7 @@ const ModernSidebar: React.FC<ModernSidebarProps> = ({ isMobile, handleDrawerTog
                         if (item.path === '/xnk-cdbr') {
                             const xnkSubItems = [
                                 ...(hasPermission('inbound.view') ? [{ text: 'Nhập kho', path: '/inbound', icon: <ArrowDownToLine size={18} /> }] : []),
-                                ...(hasAnyPermission(['inbound.view', 'inbound.create']) ? [{ text: 'Nhập serial hàng loạt', path: '/bulk-serial-entry', icon: <Barcode size={18} /> }] : []),
+                                ...(hasAnyPermission(['inbound.view', 'inbound.create']) ? [{ text: 'Nhập kho từ cấp trên', path: '/bulk-serial-entry', icon: <Barcode size={18} /> }] : []),
                                 ...(hasPermission('outbound.view') ? [{ text: 'Xuất kho', path: '/outbound', icon: <Truck size={18} /> }] : []),
                                 ...(hasAnyPermission(['returns.view', 'returns.create']) ? [{ text: 'Trả hàng', path: '/employee-returns', icon: <CornerUpLeft size={18} /> }] : []),
                                 ...(hasPermission('orders.create') || hasPermission('orders.view_own') ? [{ text: 'Đặt hàng', path: '/orders', icon: <ShoppingCart size={18} /> }] : []),
