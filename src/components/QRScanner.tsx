@@ -114,10 +114,14 @@ const TWO_D_FORMATS = [
     'pdf417',
 ] as const;
 
-// Reusable grayscale buffer to avoid GC churn during per-frame image enhancement
+// Reusable grayscale/prefix-sum buffers to avoid GC churn during per-frame image enhancement
 let grayBufferCache = new Uint8Array(0);
+let tempGrayCache = new Uint8Array(0);
+let prefixSumCache = new Int32Array(0);
 const histCache = new Uint32Array(256);
 const lutCache = new Uint8Array(256);
+
+type Code128EnhanceMode = 'native-unsharp' | 'local-adaptive' | 'upscale-1.5x' | 'vertical-90';
 
 /**
  * Fast auto-contrast + unsharp mask for faded / blurry 1D barcodes (especially old Code 128).
@@ -201,6 +205,163 @@ function enhanceBarcodeImageData(imageData: ImageData, strong: boolean) {
             data[p + 3] = 255;
         }
     }
+}
+
+/**
+ * Specialized Code 128 enhancement for faded, scratched, yellowed, or unevenly lit old labels.
+ * All Code 128 bars in the processed strip are oriented vertically, so we:
+ * 1. Lightly smooth along the vertical bar axis (heals horizontal scratches/ink gaps without blurring bar edges).
+ * 2. Apply either global stretch + horizontal unsharp mask OR 1D horizontal sliding-window local contrast
+ *    (separates faded bars from shadows/glare across the label).
+ */
+function enhanceCode128ImageData(imageData: ImageData, mode: Code128EnhanceMode) {
+    const { data, width, height } = imageData;
+    const pixelCount = width * height;
+    if (pixelCount === 0) return;
+
+    if (grayBufferCache.length < pixelCount) grayBufferCache = new Uint8Array(pixelCount);
+    if (tempGrayCache.length < pixelCount) tempGrayCache = new Uint8Array(pixelCount);
+    if (prefixSumCache.length < width + 1) prefixSumCache = new Int32Array(width + 1);
+
+    const gray = grayBufferCache;
+    const smoothY = tempGrayCache;
+
+    // 1. Luminance conversion
+    for (let i = 0, p = 0; i < pixelCount; i++, p += 4) {
+        gray[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+    }
+
+    // 2. Vertical 3-tap smoothing along bars (1-2-1 kernel) — repairs ink breaks on old serial stickers
+    for (let y = 0; y < height; y++) {
+        const rowOffset = y * width;
+        const prevOffset = y > 0 ? (y - 1) * width : rowOffset;
+        const nextOffset = y < height - 1 ? (y + 1) * width : rowOffset;
+        for (let x = 0; x < width; x++) {
+            smoothY[rowOffset + x] =
+                (gray[prevOffset + x] + (gray[rowOffset + x] << 1) + gray[nextOffset + x]) >> 2;
+        }
+    }
+
+    if (mode === 'local-adaptive' || mode === 'vertical-90') {
+        // 3a. Horizontal sliding-window local contrast (O(1) per pixel via row prefix sum)
+        const radius = Math.max(14, Math.min(36, Math.round(width * 0.03)));
+        for (let y = 0; y < height; y++) {
+            const rowOffset = y * width;
+            prefixSumCache[0] = 0;
+            for (let x = 0; x < width; x++) {
+                prefixSumCache[x + 1] = prefixSumCache[x] + smoothY[rowOffset + x];
+            }
+            for (let x = 0; x < width; x++) {
+                const left = x - radius > 0 ? x - radius : 0;
+                const right = x + radius < width - 1 ? x + radius : width - 1;
+                const localMean = (prefixSumCache[right + 1] - prefixSumCache[left]) / (right - left + 1);
+                const diff = smoothY[rowOffset + x] - localMean;
+                // High-gain local stretch around local mean; keeps subtle bar edges while wiping shadows/glare
+                let val = 128 + diff * 3.1;
+                if (val < 0) val = 0;
+                else if (val > 255) val = 255;
+                const p = (rowOffset + x) << 2;
+                const iv = val | 0;
+                data[p] = iv;
+                data[p + 1] = iv;
+                data[p + 2] = iv;
+                data[p + 3] = 255;
+            }
+        }
+        return;
+    }
+
+    // 3b. Global percentile contrast stretch + 1D horizontal unsharp mask (preserves crisp bar transitions)
+    histCache.fill(0);
+    for (let i = 0; i < pixelCount; i++) {
+        histCache[smoothY[i]]++;
+    }
+    const lowTarget = Math.floor(pixelCount * 0.03);
+    const highTarget = Math.floor(pixelCount * 0.97);
+    let acc = 0;
+    let low = 0;
+    for (let i = 0; i < 256; i++) {
+        acc += histCache[i];
+        if (acc >= lowTarget) {
+            low = i;
+            break;
+        }
+    }
+    acc = 0;
+    let high = 255;
+    for (let i = 0; i < 256; i++) {
+        acc += histCache[i];
+        if (acc >= highTarget) {
+            high = i;
+            break;
+        }
+    }
+    const scale = 255 / Math.max(16, high - low);
+    for (let i = 0; i < 256; i++) {
+        let v = (i - low) * scale;
+        v = v < 128 ? v * 0.86 : 255 - (255 - v) * 0.86;
+        lutCache[i] = v <= 0 ? 0 : v >= 255 ? 255 : v | 0;
+    }
+    for (let i = 0; i < pixelCount; i++) {
+        gray[i] = lutCache[smoothY[i]];
+    }
+
+    const sharpen = mode === 'upscale-1.5x' ? 1.2 : 1.45;
+    for (let y = 0; y < height; y++) {
+        const rowOffset = y * width;
+        for (let x = 0; x < width; x++) {
+            const idx = rowOffset + x;
+            let val = gray[idx];
+            if (x > 0 && x < width - 1) {
+                const avgH = (gray[idx - 1] + gray[idx + 1]) >> 1;
+                val = Math.round(val + (val - avgH) * sharpen);
+                if (val < 0) val = 0;
+                else if (val > 255) val = 255;
+            }
+            const p = idx << 2;
+            data[p] = val;
+            data[p + 1] = val;
+            data[p + 2] = val;
+            data[p + 3] = 255;
+        }
+    }
+}
+
+/** Map a barcode detected inside a 90deg-clockwise rotated vertical strip back to video coordinates */
+function remapBarcodeFromRotatedCrop(
+    barcode: DetectedBarcodeLike,
+    cropX: number,
+    cropY: number,
+    cropW: number,
+    cropH: number,
+    rotW: number,
+    rotH: number
+): DetectedBarcodeLike {
+    const mapPoint = (rx: number, ry: number) => ({
+        x: cropX + (ry / rotH) * cropW,
+        y: cropY + (1 - rx / rotW) * cropH,
+    });
+    const mapped: DetectedBarcodeLike = {
+        rawValue: barcode.rawValue,
+        format: barcode.format,
+    };
+    if (barcode.cornerPoints && barcode.cornerPoints.length > 0) {
+        mapped.cornerPoints = barcode.cornerPoints.map((pt) => mapPoint(pt.x, pt.y));
+    }
+    if (barcode.boundingBox) {
+        const p1 = mapPoint(barcode.boundingBox.x, barcode.boundingBox.y);
+        const p2 = mapPoint(
+            barcode.boundingBox.x + barcode.boundingBox.width,
+            barcode.boundingBox.y + barcode.boundingBox.height
+        );
+        mapped.boundingBox = {
+            x: Math.min(p1.x, p2.x),
+            y: Math.min(p1.y, p2.y),
+            width: Math.abs(p2.x - p1.x),
+            height: Math.abs(p2.y - p1.y),
+        };
+    }
+    return mapped;
 }
 
 /** Map a barcode detected inside a cropped strip back to full video coordinates */
@@ -292,6 +453,7 @@ function createWasmDetector(formats: readonly string[]): BarcodeDetectorLike {
 async function createFastDetector(): Promise<{
     detector: BarcodeDetectorLike;
     wasm1DDetector: BarcodeDetectorLike;
+    wasmCode128Detector: BarcodeDetectorLike;
     wasm2DDetector: BarcodeDetectorLike;
     wasmFullDetector: BarcodeDetectorLike | null;
     engine: 'native' | 'wasm';
@@ -307,6 +469,7 @@ async function createFastDetector(): Promise<{
                 return {
                     detector: new NativeBD({ formats: usable }),
                     wasm1DDetector: createWasmDetector(LINEAR_1D_FORMATS),
+                    wasmCode128Detector: createWasmDetector(['code_128']),
                     wasm2DDetector: createWasmDetector(TWO_D_FORMATS),
                     wasmFullDetector: createWasmDetector(TARGET_FORMATS),
                     engine: 'native',
@@ -319,10 +482,12 @@ async function createFastDetector(): Promise<{
 
     const wasmFull = createWasmDetector(TARGET_FORMATS);
     const wasm1D = createWasmDetector(LINEAR_1D_FORMATS);
+    const wasmCode128 = createWasmDetector(['code_128']);
     const wasm2D = createWasmDetector(TWO_D_FORMATS);
     return {
         detector: wasmFull,
         wasm1DDetector: wasm1D,
+        wasmCode128Detector: wasmCode128,
         wasm2DDetector: wasm2D,
         wasmFullDetector: null,
         engine: 'wasm',
@@ -357,7 +522,9 @@ function pickCenterBarcode(
     frameWidth: number,
     frameHeight: number
 ): DetectedBarcodeLike | null {
-    const valid = barcodes.filter((b) => b.rawValue && b.rawValue.trim().length > 0);
+    const valid = barcodes.filter(
+        (b) => b.rawValue && b.rawValue.trim().length > 0 && isLikelyValidBarcodeValue(b.rawValue, b.format)
+    );
     if (valid.length === 0) return null;
     if (valid.length === 1) return valid[0];
 
@@ -533,10 +700,12 @@ const QRScanner = ({
 
             const now = Date.now();
             const fmt = (barcode.format || '').toLowerCase();
-            // Require 2-frame consensus within 700ms for 1D, PDF417, or unknown-format barcodes
+            // Require 2-frame consensus to eliminate single-frame false positives.
+            // Code 128 gets a wider 1400ms window because old/faded labels may only decode intermittently across frames.
             if (LINEAR_1D_SET.has(fmt) || fmt === 'pdf417' || !fmt) {
+                const confirmWindowMs = fmt === 'code_128' ? 1400 : 700;
                 const prev = pending1DConfirmRef.current;
-                if (prev.value !== decodedText || now - prev.time > 700) {
+                if (prev.value !== decodedText || now - prev.time > confirmWindowMs) {
                     pending1DConfirmRef.current = { value: decodedText, time: now };
                     return;
                 }
@@ -653,12 +822,15 @@ const QRScanner = ({
         let isMounted = true;
         let detector: BarcodeDetectorLike | null = null;
         let wasm1DDetector: BarcodeDetectorLike | null = null;
+        let wasmCode128Detector: BarcodeDetectorLike | null = null;
         let wasm2DDetector: BarcodeDetectorLike | null = null;
         let wasmFullDetector: BarcodeDetectorLike | null = null;
         let engine: 'native' | 'wasm' = 'wasm';
         let lastFallbackTime = 0;
         let fallbackTick = 0;
         let wasmMissCount = 0;
+        let code128Cycle = 0;
+        let stickyCode128Mode: Code128EnhanceMode | null = null;
 
         const startScanner = async () => {
             stopCurrentStream();
@@ -749,6 +921,7 @@ const QRScanner = ({
                 if (!isMounted) return;
                 detector = created.detector;
                 wasm1DDetector = created.wasm1DDetector;
+                wasmCode128Detector = created.wasmCode128Detector;
                 wasm2DDetector = created.wasm2DDetector;
                 wasmFullDetector = created.wasmFullDetector;
                 engine = created.engine;
@@ -916,6 +1089,113 @@ const QRScanner = ({
                     return false;
                 };
 
+                /**
+                 * Specialized multi-strategy Code 128 detector for old, faded, scratched, unevenly lit,
+                 * or small/distant labels (keeps 1:1 native bar density + local adaptive contrast + 1.5x zoom + 90deg fallback).
+                 * Leaves QR / 2D detection completely untouched.
+                 */
+                const CODE128_MODES: Code128EnhanceMode[] = [
+                    'local-adaptive',
+                    'native-unsharp',
+                    'upscale-1.5x',
+                    'vertical-90',
+                ];
+
+                const detectEnhancedCode128 = async (vid: HTMLVideoElement): Promise<boolean> => {
+                    if (!wasmCode128Detector || !stripCanvasRef.current) return false;
+                    const vw = vid.videoWidth;
+                    const vh = vid.videoHeight;
+
+                    const mode: Code128EnhanceMode =
+                        stickyCode128Mode ?? CODE128_MODES[code128Cycle++ % CODE128_MODES.length];
+
+                    const canvas = stripCanvasRef.current;
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    if (!ctx) return false;
+
+                    let cropX = 0;
+                    let cropY = 0;
+                    let cropW = vw;
+                    let cropH = vh;
+                    let targetW = vw;
+                    let targetH = vh;
+
+                    if (mode === 'vertical-90') {
+                        cropW = Math.round(vw * 0.34);
+                        cropH = Math.round(vh * 0.88);
+                        cropX = Math.round((vw - cropW) / 2);
+                        cropY = Math.round((vh - cropH) / 2);
+                        const rotScale = Math.min(1, 1440 / Math.max(cropW, cropH));
+                        // After 90deg CW rotation, width = scaled cropH, height = scaled cropW
+                        targetW = Math.max(64, Math.round(cropH * rotScale));
+                        targetH = Math.max(48, Math.round(cropW * rotScale));
+                        if (canvas.width !== targetW || canvas.height !== targetH) {
+                            canvas.width = targetW;
+                            canvas.height = targetH;
+                        }
+                        ctx.save();
+                        ctx.translate(targetW / 2, targetH / 2);
+                        ctx.rotate(Math.PI / 2);
+                        ctx.drawImage(
+                            vid,
+                            cropX,
+                            cropY,
+                            cropW,
+                            cropH,
+                            -targetH / 2,
+                            -targetW / 2,
+                            targetH,
+                            targetW
+                        );
+                        ctx.restore();
+                    } else {
+                        const isUpscale = mode === 'upscale-1.5x';
+                        cropW = Math.round(vw * (isUpscale ? 0.68 : 0.92));
+                        cropH = Math.round(vh * (isUpscale ? 0.24 : 0.32));
+                        cropX = Math.round((vw - cropW) / 2);
+                        cropY = Math.round((vh - cropH) / 2);
+
+                        const scale = isUpscale
+                            ? Math.min(1.5, 1600 / Math.max(1, cropW))
+                            : Math.min(1, 1600 / Math.max(1, cropW));
+                        targetW = Math.max(64, Math.round(cropW * scale));
+                        targetH = Math.max(48, Math.round(cropH * scale));
+                        if (canvas.width !== targetW || canvas.height !== targetH) {
+                            canvas.width = targetW;
+                            canvas.height = targetH;
+                        }
+                        ctx.imageSmoothingEnabled = isUpscale;
+                        if (isUpscale && 'imageSmoothingQuality' in ctx) {
+                            ctx.imageSmoothingQuality = 'high';
+                        }
+                        ctx.drawImage(vid, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+                    }
+
+                    const imgData = ctx.getImageData(0, 0, targetW, targetH);
+                    enhanceCode128ImageData(imgData, mode);
+                    ctx.putImageData(imgData, 0, 0);
+
+                    const results = await wasmCode128Detector.detect(canvas);
+                    if (results && results.length > 0) {
+                        const chosen = pickCenterBarcode(results, targetW, targetH);
+                        if (chosen) {
+                            const mapped =
+                                mode === 'vertical-90'
+                                    ? remapBarcodeFromRotatedCrop(chosen, cropX, cropY, cropW, cropH, targetW, targetH)
+                                    : remapBarcodeFromCrop(chosen, cropX, cropY, cropW / targetW, cropH / targetH);
+                            handleDecoded(mapped, vw, vh);
+                            // Keep sticky mode only while waiting for 2-frame confirmation of this Code 128 value
+                            stickyCode128Mode = pending1DConfirmRef.current.value ? mode : null;
+                            return true;
+                        }
+                    }
+
+                    if (stickyCode128Mode === mode) {
+                        stickyCode128Mode = null;
+                    }
+                    return false;
+                };
+
                 // High-frequency requestAnimationFrame detection loop
                 const scanFrame = () => {
                     if (!isMounted) return;
@@ -943,10 +1223,16 @@ const QRScanner = ({
 
                                 // 2. Hybrid ZXing-C++ WASM fallback on Android for faded/blurry Code 128
                                 const now = performance.now();
-                                const fallbackInterval = boostOn ? 110 : 210;
+                                const fallbackInterval = boostOn ? 95 : 200;
                                 if (now - lastFallbackTime >= fallbackInterval) {
                                     lastFallbackTime = now;
                                     fallbackTick++;
+
+                                    // If Code 128 just decoded 1 frame, immediately confirm on the winning pass
+                                    if (stickyCode128Mode !== null) {
+                                        const confirmed = await detectEnhancedCode128(vid);
+                                        if (confirmed) return;
+                                    }
 
                                     // Run high-res 1:1 center 2D crop for dense DataMatrix / QR box labels (e.g. 32-serial carton codes)
                                     if (fallbackTick % 2 === 1) {
@@ -954,10 +1240,16 @@ const QRScanner = ({
                                         if (found2D) return;
                                     }
 
-                                    // Run enhanced 1D center strip (alternating normal vs strong contrast)
-                                    const strongPass = boostOn ? fallbackTick % 2 === 0 : fallbackTick % 4 === 0;
-                                    const found1D = await detectEnhanced1DStrip(vid, strongPass);
-                                    if (found1D) return;
+                                    // Run specialized Code 128 enhancement for old/faded labels
+                                    const foundCode128 = await detectEnhancedCode128(vid);
+                                    if (foundCode128) return;
+
+                                    // Run generic 1D strip for other 1D formats (Code 39, EAN-13, EAN-8) every 2nd tick
+                                    if (fallbackTick % 2 === 0) {
+                                        const strongPass = boostOn ? fallbackTick % 4 === 0 : false;
+                                        const found1D = await detectEnhanced1DStrip(vid, strongPass);
+                                        if (found1D) return;
+                                    }
 
                                     // Every 3rd fallback cycle, also run full-frame WASM (catches off-center/rotated codes)
                                     if (wasmFullDetector && fallbackTick % 3 === 0) {
@@ -983,7 +1275,16 @@ const QRScanner = ({
                                 }
                             } else {
                                 // ZXing-C++ WASM primary (iOS Safari / Firefox / Desktop)
-                                // Alternate high-res 1:1 center 2D crop (dense DataMatrix/QR) & enhanced 1D strip
+                                // If Code 128 just decoded 1 frame, immediately confirm on the winning pass
+                                if (stickyCode128Mode !== null) {
+                                    const confirmed = await detectEnhancedCode128(vid);
+                                    if (confirmed) {
+                                        wasmMissCount = 0;
+                                        return;
+                                    }
+                                }
+
+                                // Alternate high-res 1:1 center 2D crop (dense DataMatrix/QR) & specialized Code 128 / 1D strip
                                 if (wasmMissCount % 3 === 1) {
                                     const found2D = await detectHighRes2DCrop(vid, wasmMissCount % 6 === 4);
                                     if (found2D) {
@@ -991,10 +1292,17 @@ const QRScanner = ({
                                         return;
                                     }
                                 } else if (boostOn && wasmMissCount % 3 === 2) {
-                                    const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 6 === 5);
-                                    if (found1D) {
+                                    const foundCode128 = await detectEnhancedCode128(vid);
+                                    if (foundCode128) {
                                         wasmMissCount = 0;
                                         return;
+                                    }
+                                    if (wasmMissCount % 6 === 5) {
+                                        const found1D = await detectEnhanced1DStrip(vid, true);
+                                        if (found1D) {
+                                            wasmMissCount = 0;
+                                            return;
+                                        }
                                     }
                                 }
 
@@ -1023,8 +1331,13 @@ const QRScanner = ({
 
                                 wasmMissCount++;
                                 if (!boostOn && wasmMissCount % 3 === 0) {
-                                    const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 6 === 0);
-                                    if (found1D) wasmMissCount = 0;
+                                    const foundCode128 = await detectEnhancedCode128(vid);
+                                    if (foundCode128) {
+                                        wasmMissCount = 0;
+                                    } else {
+                                        const found1D = await detectEnhanced1DStrip(vid, wasmMissCount % 6 === 0);
+                                        if (found1D) wasmMissCount = 0;
+                                    }
                                 }
                             }
                         } catch {
