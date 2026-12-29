@@ -406,7 +406,6 @@ export const buildBatchHandoverPrintHtml = (options: {
                     <td style="border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle;">${i + 1}</td>
                     <td style="border: 1px solid #000; padding: 4px 8px; text-align: left; vertical-align: middle;">${item.name}</td>
                     <td style="border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle;">${item.unit}</td>
-                    <td style="border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle;">${item.quota}</td>
                     <td style="border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle; font-weight: bold;">${item.quantity}</td>
                     <td style="border: 1px solid #000; padding: 4px; vertical-align: middle; font-size: 9pt; line-height: 1.2;">
                         ${item.spec} ${item.serial ? `(Serial: ${item.serial})` : ''}
@@ -418,7 +417,7 @@ export const buildBatchHandoverPrintHtml = (options: {
             `;
         }).join('') : `
             <tr>
-                <td colspan="7" style="border: 1px solid #000; padding: 8px; text-align: center; font-style: italic;">
+                <td colspan="6" style="border: 1px solid #000; padding: 8px; text-align: center; font-style: italic;">
                     Không có trang bị bảo hộ nào được chọn (Số lượng &gt; 0).
                 </td>
             </tr>
@@ -520,19 +519,18 @@ export const buildBatchHandoverPrintHtml = (options: {
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 5%;">STT</th>
-                            <th style="width: 20%;">Nội dung yêu cầu</th>
-                            <th style="width: 7%;">Đơn vị</th>
-                            <th style="width: 12%;">Số lượng định mức</th>
-                            <th style="width: 8%;">${qtyLabel}</th>
-                            <th style="width: 15%;">Quy cách, TCKT</th>
-                            <th style="width: 33%;">Ghi chú</th>
+                            <th style="width: 6%;">STT</th>
+                            <th style="width: 24%;">Nội dung yêu cầu</th>
+                            <th style="width: 9%;">Đơn vị</th>
+                            <th style="width: 10%;">${qtyLabel}</th>
+                            <th style="width: 20%;">Quy cách, TCKT</th>
+                            <th style="width: 31%;">Ghi chú</th>
                         </tr>
                     </thead>
                     <tbody>
                         ${tableRowsHtml}
                         <tr class="total-row">
-                            <td colspan="4" style="text-align: center; font-weight: bold;">TỔNG</td>
+                            <td colspan="3" style="text-align: center; font-weight: bold;">TỔNG</td>
                             <td style="text-align: center; font-weight: bold;">${totalQty}</td>
                             <td colspan="2"></td>
                         </tr>

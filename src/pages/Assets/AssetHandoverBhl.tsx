@@ -1665,13 +1665,12 @@ const AssetHandoverBhl: React.FC = () => {
                                         ) : (
                                             <tr>
                                                 {[
-                                                    { label: 'STT', w: '5%' },
-                                                    { label: 'Nội dung yêu cầu', w: '20%' },
-                                                    { label: 'Đơn vị', w: '7%' },
-                                                    { label: 'Số lượng định mức', w: '12%' },
-                                                    { label: qtyLabel, w: '8%' },
-                                                    { label: 'Quy cách, TCKT', w: '15%' },
-                                                    { label: 'Ghi chú', w: '33%' },
+                                                    { label: 'STT', w: '6%' },
+                                                    { label: 'Nội dung yêu cầu', w: '24%' },
+                                                    { label: 'Đơn vị', w: '9%' },
+                                                    { label: qtyLabel, w: '10%' },
+                                                    { label: 'Quy cách, TCKT', w: '20%' },
+                                                    { label: 'Ghi chú', w: '31%' },
                                                 ].map((h, i) => (
                                                     <th key={i} style={{ width: h.w, background: '#f2f2f2', color: '#000', border: '1px solid #000', padding: '5px 4px', textAlign: 'center', fontWeight: 'bold' }}>{h.label}</th>
                                                 ))}
@@ -1705,7 +1704,6 @@ const AssetHandoverBhl: React.FC = () => {
                                                         <td style={{ border: '1px solid #888', padding: '4px', textAlign: 'center', verticalAlign: 'middle' }}>{i + 1}</td>
                                                         <td style={{ border: '1px solid #888', padding: '4px 8px', textAlign: 'left', verticalAlign: 'middle' }}>{item.name}</td>
                                                         <td style={{ border: '1px solid #888', padding: '4px', textAlign: 'center', verticalAlign: 'middle' }}>{item.unit}</td>
-                                                        <td style={{ border: '1px solid #888', padding: '4px', textAlign: 'center', verticalAlign: 'middle' }}>{item.quota}</td>
                                                         <td style={{ border: '1px solid #888', padding: '4px', textAlign: 'center', verticalAlign: 'middle', fontWeight: 'bold' }}>{item.quantity}</td>
                                                         <td style={{ border: '1px solid #888', padding: '4px', verticalAlign: 'middle', fontSize: '9pt', lineHeight: 1.2 }}>
                                                             {item.spec} {item.serial ? `(Serial: ${item.serial})` : ''}
@@ -1717,14 +1715,14 @@ const AssetHandoverBhl: React.FC = () => {
                                                 ))
                                             ) : (
                                                 <tr>
-                                                <td colSpan={7} style={{ border: '1px solid #888', padding: '8px', textAlign: 'center', fontStyle: 'italic', color: '#666' }}>
+                                                <td colSpan={6} style={{ border: '1px solid #888', padding: '8px', textAlign: 'center', fontStyle: 'italic', color: '#666' }}>
                                                         Không có trang bị bảo hộ nào được chọn (Số lượng &gt; 0).
                                                     </td>
                                                 </tr>
                                             )
                                         )}
                                         <tr style={{ fontWeight: 'bold', background: '#f0f0f0' }}>
-                                            <td colSpan={templateType === 'default' ? 2 : 4} style={{ border: '1px solid #888', padding: '4px', textAlign: 'center' }}>TỔNG</td>
+                                            <td colSpan={templateType === 'default' ? 2 : 3} style={{ border: '1px solid #888', padding: '4px', textAlign: 'center' }}>TỔNG</td>
                                             <td style={{ border: '1px solid #888', padding: '4px', textAlign: 'center' }}>{totalQty}</td>
                                             <td colSpan={templateType === 'default' ? 3 : 2} style={{ border: '1px solid #888', padding: '4px' }}></td>
                                         </tr>
