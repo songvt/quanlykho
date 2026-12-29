@@ -97,21 +97,21 @@ const InboundList: React.FC<InboundListProps> = ({ onEdit, onDelete, onBulkDelet
 
             <Paper elevation={0} sx={{ 
                 borderRadius: '16px', 
-                border: '1px solid #e2e8f0', 
+                border: '1px solid var(--border-glass)', 
                 overflow: 'hidden',
-                bgcolor: 'white',
-                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01)'
+                bgcolor: 'var(--bg-glass)',
+                boxShadow: 'var(--shadow-glass)'
             }}>
-                <Box p={3} borderBottom="1px solid #f1f5f9" display="flex" justifyContent="space-between" alignItems="center" gap={2} flexWrap="wrap">
+                <Box p={3} borderBottom="1px solid var(--border-glass)" display="flex" justifyContent="space-between" alignItems="center" gap={2} flexWrap="wrap">
                     <TextField
                         placeholder="Tìm kiếm SP, Serial, Quận/Huyện..." size="small"
                         value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPage(0); }}
                         sx={{ 
                             width: { xs: '100%', sm: 350 },
                             '& .MuiOutlinedInput-root': {
-                                bgcolor: '#f8fafc',
-                                '& fieldset': { border: 'none' },
-                                '&:hover fieldset': { border: 'none' },
+                                bgcolor: 'var(--bg-input)',
+                                '& fieldset': { borderColor: 'var(--border-glass)' },
+                                '&:hover fieldset': { borderColor: 'var(--border-glass-hover)' },
                                 '&.Mui-focused fieldset': { border: '1px solid #2563eb' }
                             }
                         }}
@@ -176,11 +176,11 @@ const InboundList: React.FC<InboundListProps> = ({ onEdit, onDelete, onBulkDelet
                         )}
                     </Box>
                 ) : (
-                    <TableContainer>
-                        <Table sx={{ minWidth: 800 }}>
-                            <TableHead sx={{ bgcolor: '#f8fafc' }}>
+                    <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
+                        <Table sx={{ minWidth: 880 }} size="small">
+                            <TableHead>
                                 <TableRow>
-                                    <TableCell padding="checkbox" sx={{ pl: 3 }}>
+                                    <TableCell padding="checkbox" sx={{ pl: 2 }}>
                                         <Checkbox
                                             size="small"
                                             indeterminate={selectedIds.length > 0 && selectedIds.length < paginatedTransactions.length}
@@ -188,14 +188,29 @@ const InboundList: React.FC<InboundListProps> = ({ onEdit, onDelete, onBulkDelet
                                             onChange={e => handleSelectAll(e.target.checked)}
                                         />
                                     </TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Thời gian</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Tên vật tư</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Serial</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>SL</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Đơn giá</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Quận/Huyện</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Trạng thái</TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, color: '#475569', py: 2 }}>Thao tác</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, whiteSpace: 'nowrap' }}>Thời gian</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, minWidth: 200 }}>Tên vật tư</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, whiteSpace: 'nowrap' }}>Serial</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, whiteSpace: 'nowrap' }}>SL</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, whiteSpace: 'nowrap' }}>Đơn giá</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, whiteSpace: 'nowrap' }}>Quận/Huyện</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, py: 2, whiteSpace: 'nowrap' }}>Trạng thái</TableCell>
+                                    <TableCell
+                                        align="center"
+                                        sx={{
+                                            fontWeight: 700,
+                                            py: 2,
+                                            whiteSpace: 'nowrap',
+                                            minWidth: 108,
+                                            position: 'sticky',
+                                            right: 0,
+                                            zIndex: 2,
+                                            bgcolor: 'var(--bg-table-head)',
+                                            borderLeft: '1px solid var(--border-glass)',
+                                        }}
+                                    >
+                                        Thao tác
+                                    </TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -210,31 +225,40 @@ const InboundList: React.FC<InboundListProps> = ({ onEdit, onDelete, onBulkDelet
                                                 transition: 'background-color 0.2s'
                                             }}
                                         >
-                                            <TableCell padding="checkbox" sx={{ pl: 3 }}>
+                                            <TableCell padding="checkbox" sx={{ pl: 2 }}>
                                                 <Checkbox size="small" checked={selectedIds.includes(row.id)} onChange={e => handleSelectOne(row.id, e.target.checked)} />
                                             </TableCell>
-                                            <TableCell sx={{ fontSize: '0.875rem' }}>{formatDate(row.date || row.inbound_date || null)}</TableCell>
-                                            <TableCell sx={{ fontWeight: 600, color: '#1e293b' }}>{row.product?.name}</TableCell>
-                                            <TableCell sx={{ color: '#64748b', fontSize: '0.875rem' }}>{row.serial_code || '-'}</TableCell>
-                                            <TableCell sx={{ fontWeight: 700, color: '#2563eb' }}>{displayQuantity(row).toLocaleString('vi-VN')}</TableCell>
-                                            <TableCell sx={{ fontWeight: 500 }}>{Number(row.unit_price || 0).toLocaleString('vi-VN')} đ</TableCell>
-                                            <TableCell>{row.district || '-'}</TableCell>
-                                            <TableCell>
+                                            <TableCell sx={{ fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{formatDate(row.date || row.inbound_date || null)}</TableCell>
+                                            <TableCell sx={{ fontWeight: 600, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.product?.name}>{row.product?.name}</TableCell>
+                                            <TableCell sx={{ color: 'var(--text-secondary)', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{row.serial_code || '-'}</TableCell>
+                                            <TableCell sx={{ fontWeight: 700, color: '#3b82f6', whiteSpace: 'nowrap' }}>{displayQuantity(row).toLocaleString('vi-VN')}</TableCell>
+                                            <TableCell sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{Number(row.unit_price || 0).toLocaleString('vi-VN')} đ</TableCell>
+                                            <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.district || '-'}</TableCell>
+                                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
                                                 <Chip 
                                                     label={row.item_status || 'N/A'} 
                                                     size="small" 
                                                     sx={{ 
                                                         fontWeight: 600, 
-                                                        bgcolor: row.item_status === 'Mới' ? '#ecfdf5' : '#fef2f2',
-                                                        color: row.item_status === 'Mới' ? '#10b981' : '#ef4444',
+                                                        bgcolor: row.item_status === 'Mới' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)',
+                                                        color: row.item_status === 'Mới' ? '#10b981' : '#f87171',
                                                         border: 'none'
                                                     }} 
                                                 />
                                             </TableCell>
-                                            <TableCell align="center">
-                                                <Stack direction="row" spacing={1} justifyContent="center">
-                                                    <IconButton onClick={() => onEdit(row)} size="small" sx={{ bgcolor: '#f8fafc', '&:hover': { bgcolor: '#e2e8f0' } }}><EditIcon fontSize="small" color="primary" /></IconButton>
-                                                    <IconButton onClick={() => onDelete(row)} size="small" sx={{ bgcolor: '#f8fafc', '&:hover': { bgcolor: '#fee2e2' } }}><DeleteIcon fontSize="small" color="error" /></IconButton>
+                                            <TableCell
+                                                align="center"
+                                                sx={{
+                                                    position: 'sticky',
+                                                    right: 0,
+                                                    zIndex: 1,
+                                                    bgcolor: 'var(--bg-header-solid)',
+                                                    borderLeft: '1px solid var(--border-glass)',
+                                                }}
+                                            >
+                                                <Stack direction="row" spacing={0.5} justifyContent="center">
+                                                    <IconButton aria-label="Sửa giao dịch" onClick={() => onEdit(row)} size="small" sx={{ bgcolor: 'var(--bg-input)', '&:hover': { bgcolor: 'rgba(59, 130, 246, 0.15)' } }}><EditIcon fontSize="small" color="primary" /></IconButton>
+                                                    <IconButton aria-label="Xóa giao dịch" onClick={() => onDelete(row)} size="small" sx={{ bgcolor: 'var(--bg-input)', '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.15)' } }}><DeleteIcon fontSize="small" color="error" /></IconButton>
                                                 </Stack>
                                             </TableCell>
                                         </TableRow>

@@ -125,13 +125,24 @@ const MobileBottomNav: React.FC = () => {
                         }
                     }}
                 >
-                    {bottomNavItems.map((item, index) => (
-                        <BottomNavigationAction
-                            key={item.path}
-                            label={item.label}
-                            icon={item.icon}
-                        />
-                    ))}
+                    {bottomNavItems.map((item) => {
+                        const isFloatingCenterSlot = isQrCentered && item.path === '__qr_scan__';
+                        return (
+                            <BottomNavigationAction
+                                key={item.path}
+                                label={item.label}
+                                icon={isFloatingCenterSlot ? <Box sx={{ width: 24, height: 24 }} aria-hidden="true" /> : item.icon}
+                                tabIndex={isFloatingCenterSlot ? -1 : undefined}
+                                aria-hidden={isFloatingCenterSlot ? true : undefined}
+                                sx={isFloatingCenterSlot ? {
+                                    pointerEvents: 'none',
+                                    '& .MuiBottomNavigationAction-label': {
+                                        mt: 1.5,
+                                    }
+                                } : undefined}
+                            />
+                        );
+                    })}
                 </BottomNavigation>
             </Paper>
         </>

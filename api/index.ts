@@ -86,7 +86,8 @@ app.use((req, res, next) => {
     const sessionSecret = process.env.APP_SESSION_SECRET;
     if (!sessionSecret || req.method === 'OPTIONS') return next();
     if (req.path === '/api/employees' && req.method === 'POST' && req.body?.action === 'login') return next();
-    if (req.path.startsWith('/api/cron-') && process.env.CRON_SECRET && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`) return next();
+    if (req.path === '/api/zalo' && (req.query?.action === 'webhook' || req.query?.action === 'bot_webhook')) return next();
+    if ((req.path.startsWith('/api/cron-') || req.path === '/api/weekly-backup') && process.env.CRON_SECRET && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`) return next();
 
     const session = readBearerSession(req.headers.authorization, sessionSecret);
     if (!session) return res.status(401).json({ error: 'Unauthorized' });

@@ -241,7 +241,7 @@ const Dashboard = () => {
                     <Typography sx={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                         Cập nhật: {lastUpdated.toLocaleTimeString()}
                     </Typography>
-                    <IconButton onClick={refreshAll} disabled={isLoading} sx={{ bgcolor: 'var(--bg-default)', border: '1px solid var(--border-color)' }}>
+                    <IconButton aria-label="Làm mới dữ liệu" onClick={refreshAll} disabled={isLoading} sx={{ bgcolor: 'var(--bg-default)', border: '1px solid var(--border-color)' }}>
                         <RefreshCw size={16} />
                     </IconButton>
                 </Box>
@@ -279,9 +279,9 @@ const Dashboard = () => {
                                 <Box sx={{ color: mod.color, p: 1, bgcolor: alpha(mod.color, 0.1), borderRadius: '8px' }}>
                                     {React.cloneElement(mod.icon, { size: 20 })}
                                 </Box>
-                                <Box>
+                                <Box sx={{ minWidth: 0 }}>
                                     <Typography sx={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>{mod.title}</Typography>
-                                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{mod.desc.slice(0, 30)}...</Typography>
+                                    <Typography noWrap sx={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{mod.desc}</Typography>
                                 </Box>
                             </Box>
                         </Grid>
@@ -294,7 +294,7 @@ const Dashboard = () => {
                 <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                     <MetricCard 
                         title="Tổng sản phẩm" 
-                        value={stats.total_products} 
+                        value={formatNumber(stats.total_products)} 
                         icon={Package} 
                         color={COLORS.primary}
                         subtitle="Danh mục hệ thống"
@@ -315,7 +315,7 @@ const Dashboard = () => {
                 <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                     <MetricCard 
                         title="Cảnh báo tồn kho" 
-                        value={stats.low_stock_items} 
+                        value={formatNumber(stats.low_stock_items)} 
                         icon={AlertCircle} 
                         color={COLORS.warning}
                         subtitle="Sắp hết hàng (< 10)"
@@ -325,7 +325,7 @@ const Dashboard = () => {
                 <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                     <MetricCard 
                         title="Hết hàng" 
-                        value={stats.out_of_stock_items} 
+                        value={formatNumber(stats.out_of_stock_items)} 
                         icon={AlertCircle} 
                         color={COLORS.danger}
                         subtitle="Cần nhập hàng ngay"
@@ -351,20 +351,20 @@ const Dashboard = () => {
                         <Box display="flex" justifyContent="space-between" mb={3}>
                             <Typography sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-primary)' }}>Lưu lượng xuất nhập</Typography>
                             <Box sx={{ display: 'flex', gap: 2, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Box sx={{ w: 8, h: 8, borderRadius: '50%', bgcolor: '#10b981' }} /> Nhập kho</span>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Box sx={{ w: 8, h: 8, borderRadius: '50%', bgcolor: '#4f46e5' }} /> Xuất kho</span>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#10b981', display: 'inline-block' }} /> Nhập kho</span>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#4f46e5', display: 'inline-block' }} /> Xuất kho</span>
                             </Box>
                         </Box>
                         <Box sx={{ height: 300, width: '100%' }}>
                             <ResponsiveContainer>
-                                <AreaChart data={stats.weekly_stats} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
+                                <AreaChart data={stats.weekly_stats} margin={{ top: 5, right: 12, left: 4, bottom: 0 }}>
                                     <defs>
                                         <linearGradient id="colorIn" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient>
                                         <linearGradient id="colorOut" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#4f46e5" stopOpacity={0.2}/><stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/></linearGradient>
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
                                     <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} dy={10} />
-                                    <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} />
+                                    <YAxis width={56} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} />
                                     <RechartsTooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: 'var(--shadow-glass)', backgroundColor: 'var(--bg-glass)', backdropFilter: 'blur(10px)' }} />
                                     <Area type="monotone" dataKey="inbound" stroke="#10b981" fill="url(#colorIn)" strokeWidth={2} />
                                     <Area type="monotone" dataKey="outbound" stroke="#4f46e5" fill="url(#colorOut)" strokeWidth={2} />

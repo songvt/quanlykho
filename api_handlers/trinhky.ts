@@ -1,6 +1,7 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabase } from './_utils/supabase.js';
 import { randomUUID } from 'crypto';
+import { getRequestSession } from './_utils/rbac.js';
 
 // Ensure storage bucket exists
 const ensureTrinhKyBucketExists = async () => {
@@ -40,11 +41,6 @@ const ensureTrinhKyBucketExists = async () => {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-    // Enable CORS
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
     }
@@ -119,8 +115,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 });
             }
 
-            // Fetch list of documents
-            const { userId, role, scope } = req.query; // Scope: 'pending', 'processed', 'list', etc.
+            // Fetch list of documents (prefer verified session identity over client query params)
+            const session = getRequestSession(req);
+            const { scope } = req.query; // Scope: 'pending', 'processed', 'list', etc.
+            const userId = session?.id || (req.query.userId as string);
+            const role = session?.role || (req.query.role as string);
             let query = supabase.from('trinhky_hoso').select(`
                 *,
                 creator:employees!trinhky_hoso_nguoi_tao_fkey(id, full_name, email, role, job_position, department)
@@ -171,7 +170,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             // Search filters
             const { keyword, status, loai_hoso, fromDate, toDate } = req.query;
             if (keyword) {
-                query = query.or(`tieu_de.ilike.%${keyword}%,so_hoso.ilike.%${keyword}%`);
+                const safeKeyword = String(keyword).replace(/[,()*%]/g, ' ').trim();
+                if (safeKeyword) {
+                    query = query.or(`tieu_de.ilike.%${safeKeyword}%,so_hoso.ilike.%${safeKeyword}%`);
+                }
             }
             if (status) {
                 query = query.eq('trang_thai', status as string);

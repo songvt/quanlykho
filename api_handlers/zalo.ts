@@ -1,9 +1,15 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabase } from './_utils/supabase.js';
 import { getOAQuota, fetchZaloTemplates, sendZNSMessage } from './_utils/zaloService.js';
+import { requireAdmin } from './_utils/rbac.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { action } = req.query;
+
+    // Webhooks from Zalo servers must remain accessible; all admin/management actions require admin role
+    if (action !== 'webhook' && action !== 'bot_webhook') {
+        if (!requireAdmin(req, res)) return;
+    }
 
     try {
         // --- ZALO CONFIG ---

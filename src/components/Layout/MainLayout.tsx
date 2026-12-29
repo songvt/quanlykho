@@ -167,7 +167,7 @@ const MainLayout: React.FC = () => {
                     position: 'relative',
                 }}
             >
-                <Box sx={{ p: { xs: 1.5, sm: 3 }, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+                <Box sx={{ p: { xs: 1.5, sm: 3 }, pb: { xs: 12, sm: 10 }, flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <Outlet />
                 </Box>
             </Box>
@@ -247,10 +247,10 @@ const MainLayout: React.FC = () => {
                     </IconButton>
                 </DialogTitle>
                 <DialogContent sx={{ 
-                    borderColor: 'rgba(255, 255, 255, 0.4)', 
-                    borderTop: '1px solid rgba(255, 255, 255, 0.4)',
-                    borderBottom: '1px solid rgba(255, 255, 255, 0.4)',
-                    background: 'rgba(255, 255, 255, 0.25)', 
+                    borderColor: 'var(--border-glass)', 
+                    borderTop: '1px solid var(--border-glass)',
+                    borderBottom: '1px solid var(--border-glass)',
+                    background: 'var(--bg-input)', 
                     p: { xs: 2.5, sm: 3 } 
                 }}>
                     <Typography 
@@ -258,7 +258,7 @@ const MainLayout: React.FC = () => {
                         sx={{ 
                             whiteSpace: 'pre-line', 
                             py: 0.5, 
-                            color: '#1e293b', 
+                            color: 'var(--text-primary)', 
                             fontWeight: 500,
                             fontSize: { xs: '0.95rem', sm: '1.05rem' }, 
                             lineHeight: 1.6 

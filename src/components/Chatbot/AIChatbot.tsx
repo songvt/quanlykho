@@ -368,19 +368,25 @@ export default function AIChatbot() {
             {/* Floating Action Button */}
             <Zoom in={!open}>
                 <Fab
+                    size="medium"
                     color="primary"
                     aria-label="AI Chat"
                     onClick={() => setOpen(true)}
                     sx={{
                         position: 'fixed',
-                        bottom: { xs: 80, sm: 24 },
-                        right: { xs: 16, sm: 24 },
-                        boxShadow: '0 8px 24px rgba(37, 99, 235, 0.4)',
+                        bottom: { xs: 84, sm: 20 },
+                        right: { xs: 14, sm: 20 },
+                        zIndex: 1200,
+                        opacity: 0.88,
+                        boxShadow: '0 6px 20px rgba(37, 99, 235, 0.35)',
                         background: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
-                        '&:hover': { background: 'linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%)' }
+                        '&:hover': {
+                            opacity: 1,
+                            background: 'linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%)',
+                        }
                     }}
                 >
-                    <SupportAgentIcon sx={{ color: 'white' }} />
+                    <SupportAgentIcon sx={{ color: 'white', fontSize: 22 }} />
                 </Fab>
             </Zoom>
 

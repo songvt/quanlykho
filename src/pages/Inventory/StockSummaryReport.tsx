@@ -540,7 +540,7 @@ const StockSummaryReport: React.FC = () => {
                     { label: 'Quận/Huyện', value: uniqueDistricts, color: '#10b981' },
                     { label: 'Trạng thái', value: uniqueStatuses, color: '#f59e0b' },
                     { label: 'Tổng số lượng', value: formatNumber(totalQty), color: '#6366f1' },
-                    { label: 'Tổng giá trị', value: fmtMoney(totalValue), color: '#ef4444' },
+                    { label: 'Tổng giá trị', value: fmtMoney(totalValue), color: '#0ea5e9' },
                 ].map((card, i) => (
                     <Paper key={i} sx={{ p: 2, borderRadius: 2, borderLeft: `4px solid ${card.color}` }}>
                         <Typography variant="caption" color="text.secondary" fontWeight={600}>{card.label}</Typography>
@@ -606,8 +606,8 @@ const StockSummaryReport: React.FC = () => {
                         <Typography variant="caption">Hàng hóa sẽ hiển thị sau khi đồng bộ dữ liệu từ kho tổng (in_stock)</Typography>
                     </Box>
                 ) : (
-                    <TableContainer sx={{ maxHeight: 600 }}>
-                        <Table size="small" stickyHeader>
+                    <TableContainer sx={{ maxHeight: 600, overflowX: 'auto', width: '100%' }}>
+                        <Table size="small" stickyHeader sx={{ minWidth: 920 }}>
                             <TableHead>
                                 <TableRow>
                                     <TableCell sx={headerStyle} align="center" width={52}>STT</TableCell>
@@ -682,7 +682,7 @@ const StockSummaryReport: React.FC = () => {
                                                     sx={{ bgcolor: idx % 2 === 0 ? 'background.paper' : 'action.hover' }}>
                                                     <TableCell align="center" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>{idx + 1}</TableCell>
                                                     <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.8rem', color: 'text.secondary' }}>{row.itemCode}</TableCell>
-                                                    <TableCell sx={{ fontWeight: 500, color: 'text.primary' }}>
+                                                    <TableCell sx={{ fontWeight: 500, color: 'text.primary', maxWidth: 240, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                         <Tooltip title={row.productName} placement="top-start"><span>{row.productName}</span></Tooltip>
                                                     </TableCell>
                                                     <TableCell align="center" sx={{ color: 'text.secondary', fontSize: '0.8rem' }}>{row.unit}</TableCell>

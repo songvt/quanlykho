@@ -1,4 +1,5 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import { requireAdmin } from './_utils/rbac.js';
 import { supabase, fetchAll } from './_utils/supabase.js';
 import { collectSystemBackup, getLatestWeeklyBackup } from './_utils/weeklyBackup.js';
 
@@ -9,6 +10,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const { tab } = req.query; // 'company', 'branches', 'devices', 'backup', 'restore'
+
+    if (
+        tab === 'backup' ||
+        tab === 'restore' ||
+        ((tab === 'company' || tab === 'branches') && req.method !== 'GET')
+    ) {
+        if (!requireAdmin(req, res)) return;
+    }
 
     try {
         // --- 1. COMPANY INFO ---

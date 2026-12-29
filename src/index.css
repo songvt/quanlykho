@@ -638,8 +638,8 @@ select {
     color: var(--brand-primary) !important;
   }
 
-  /* Paper, Cards, and Container Panels (exclude login-card and popover menus) */
-  .MuiPaper-root:not(.MuiTablePagination-menu):not(.MuiMenu-paper):not(.MuiPopover-paper):not(.login-card),
+  /* Paper, Cards, and Container Panels (exclude login-card, alerts, and popover menus) */
+  .MuiPaper-root:not(.MuiTablePagination-menu):not(.MuiMenu-paper):not(.MuiPopover-paper):not(.login-card):not(.MuiAlert-root),
   .MuiCard-root {
     background-color: var(--bg-glass) !important;
     border: 1px solid var(--border-glass) !important;

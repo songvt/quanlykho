@@ -296,7 +296,7 @@ const InventoryReport: React.FC = () => {
         <Box sx={{ pb: 4 }}>
             <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
-                    <Typography variant="h5" sx={{ fontWeight: 800, color: '#1e293b', mb: 0.5 }}>
+                    <Typography variant="h5" sx={{ fontWeight: 800, color: 'var(--text-primary)', mb: 0.5 }}>
                         BÁO CÁO 17 - XNT
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
@@ -386,6 +386,16 @@ const InventoryReport: React.FC = () => {
                 </Tooltip>
             </Paper>
 
+            {paginatedData.length === 0 ? (
+                <Paper sx={{ borderRadius: 2, boxShadow: 'var(--shadow-glass)', py: 8, px: 3, textAlign: 'center' }}>
+                    <Box sx={{ opacity: 0.65, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                        <CloudUploadIcon sx={{ fontSize: 48, mb: 1, color: 'var(--text-secondary)' }} />
+                        <Typography sx={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                            Chưa có dữ liệu. Vui lòng import file Excel.
+                        </Typography>
+                    </Box>
+                </Paper>
+            ) : (
             <TableContainer component={Paper} sx={{ borderRadius: 2, boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', overflowX: 'auto' }}>
                 <Table sx={{ minWidth: 2000 }} size="small">
                     <TableHead sx={{ bgcolor: '#f8fafc' }}>
@@ -410,17 +420,7 @@ const InventoryReport: React.FC = () => {
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {paginatedData.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={17} align="center" sx={{ py: 8 }}>
-                                    <Box sx={{ opacity: 0.5 }}>
-                                        <CloudUploadIcon sx={{ fontSize: 48, mb: 1 }} />
-                                        <Typography>Chưa có dữ liệu. Vui lòng import file Excel.</Typography>
-                                    </Box>
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            paginatedData.map((item, index) => (
+                        {paginatedData.map((item, index) => (
                                 <TableRow key={item.id} hover>
                                     <TableCell>{page * rowsPerPage + index + 1}</TableCell>
                                     <TableCell>{item.unit_code}</TableCell>
@@ -470,11 +470,11 @@ const InventoryReport: React.FC = () => {
                                         />
                                     </TableCell>
                                 </TableRow>
-                            ))
-                        )}
+                            ))}
                     </TableBody>
                 </Table>
             </TableContainer>
+            )}
 
             <TablePagination
                 rowsPerPageOptions={[25, 50, 100]}

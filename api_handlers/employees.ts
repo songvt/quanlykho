@@ -3,6 +3,8 @@ import { getGoogleSheet, getSheetByTitle } from './_utils/googleSheets.js';
 import { supabase } from './_utils/supabase.js';
 import crypto from 'crypto';
 import { createAppSession, type AppSession } from './_utils/appSession.js';
+import { hashPassword, isHashedPassword, verifyPassword } from './_utils/passwordAuth.js';
+import { getRequestSession, requireRolesOrPermissions, sessionHasPermission, sessionHasRole } from './_utils/rbac.js';
 
 import hrProfilesHandler from './hr_profiles.js';
 import kpiInfractionsHandler from './kpi_infractions.js';
@@ -54,7 +56,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
                 if (sbError) {
                     if (gsEmployees.length > 0) {
-                        return res.status(200).json(gsEmployees);
+                        const sanitizedGs = gsEmployees.map(u => {
+                            const { password: _pwd, ...rest } = u;
+                            return rest;
+                        });
+                        return res.status(200).json(sanitizedGs);
                     }
                     return res.status(500).json({ error: 'Failed to fetch employees from both sources', details: sbError.message });
                 }
@@ -65,9 +71,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 const { action, payload, email, password } = req.body;
 
                 if (action === 'login') {
-                    // Try Supabase first
-                    const { data, error } = await supabase.from('employees').select('*').eq('email', email).eq('password', password).single();
-                    if (!error && data) {
+                    // Try Supabase first (supports both scrypt hashes and legacy plaintext passwords)
+                    const { data, error } = await supabase.from('employees').select('*').eq('email', email).single();
+                    if (!error && data && verifyPassword(password, data.password)) {
+                        // Silently upgrade legacy plaintext password to scrypt hash without blocking login
+                        if (!isHashedPassword(data.password) && typeof password === 'string' && password.length > 0) {
+                            try {
+                                const upgradedHash = hashPassword(password);
+                                await supabase.from('employees').update({ password: upgradedHash }).eq('id', data.id);
+                            } catch (upgradeErr) {
+                                console.warn('Password hash upgrade skipped:', upgradeErr);
+                            }
+                        }
                         const { password: _, ...user } = data;
                         try {
                             const ip = (req.headers['x-forwarded-for'] as string || req.socket?.remoteAddress || 'Unknown').split(',')[0].trim();
@@ -125,7 +140,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                         const doc = await getGoogleSheet();
                         const sheet = await getSheetByTitle(doc, 'employees');
                         const rows = await sheet.getRows();
-                        const userRow = rows.find(r => r.get('email') === email && r.get('password') === password);
+                        const userRow = rows.find(r => r.get('email') === email && verifyPassword(password, String(r.get('password') || '')));
                         if (!userRow) return res.status(401).json({ error: 'Email hoặc mật khẩu không chính xác.' });
                         const user = userRow.toObject();
                         delete user.password;
@@ -184,9 +199,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     }
                 }
 
+                if (!requireRolesOrPermissions(req, res, { roles: ['admin'], permissions: ['employees.manage'] })) return;
+
                 const items = action === 'bulk_insert' ? payload : [payload];
                 const formatted = items.map((p: any) => ({
                     ...p,
+                    ...(p.password && !isHashedPassword(p.password) ? { password: hashPassword(String(p.password)) } : {}),
                     id: p.id || crypto.randomUUID(),
                     permissions: p.permissions ? (typeof p.permissions === 'string' ? p.permissions : JSON.stringify(p.permissions)) : '[]',
                     created_at: p.created_at || new Date().toISOString()
@@ -222,14 +240,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     });
                 }
 
-                return res.status(201).json(action === 'bulk_insert' ? (sbData || formatted) : (sbData ? sbData[0] : formatted[0]));
+                const resultItems = (sbData || formatted).map((u: any) => {
+                    const { password: _pwd, ...rest } = u;
+                    return rest;
+                });
+                return res.status(201).json(action === 'bulk_insert' ? resultItems : resultItems[0]);
             }
 
             case 'PUT': {
                 const updates = req.body;
                 if (!updates.id) return res.status(400).json({ error: 'ID required' });
-                
+
+                const session = getRequestSession(req);
+                const canManageEmployees = !session || sessionHasRole(session, ['admin']) || sessionHasPermission(session, ['employees.manage']);
+                const isSelfUpdate = Boolean(session && String(session.id) === String(updates.id));
+                if (!canManageEmployees && !isSelfUpdate) {
+                    return res.status(403).json({ error: 'Bạn không có quyền cập nhật tài khoản này.' });
+                }
+
                 const dbUpdates = { ...updates };
+                // Non-managers updating their own profile/password cannot escalate role or permissions
+                if (!canManageEmployees) {
+                    delete dbUpdates.role;
+                    delete dbUpdates.permissions;
+                }
+                if (dbUpdates.password && !isHashedPassword(dbUpdates.password)) {
+                    dbUpdates.password = hashPassword(String(dbUpdates.password));
+                }
                 if (dbUpdates.permissions) dbUpdates.permissions = JSON.stringify(dbUpdates.permissions);
 
                 const { data: sbData, error: sbError } = await supabase.from('employees').update(dbUpdates).eq('id', updates.id).select();
@@ -260,10 +297,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     });
                 }
 
-                return res.status(200).json(sbData ? sbData[0] : updates);
+                const updatedRecord = sbData ? sbData[0] : updates;
+                const { password: _pwd, ...safeUpdated } = updatedRecord || {};
+                return res.status(200).json(safeUpdated);
             }
 
             case 'DELETE': {
+                if (!requireRolesOrPermissions(req, res, { roles: ['admin'], permissions: ['employees.manage'] })) return;
                 const { id, ids } = req.body;
                 const targetIds = Array.isArray(ids) ? ids : [id];
 

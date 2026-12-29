@@ -83,7 +83,7 @@ const Login = () => {
             }}
         >
             {/* Safe overlay boundary */}
-            <Box sx={{ zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', maxWidth: 420 }}>
+            <Box component="main" sx={{ zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', maxWidth: 420 }}>
                 {/* Brand Header */}
                 <Box sx={{
                     display: 'flex',
@@ -119,7 +119,7 @@ const Login = () => {
                             sx={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
                         />
                     </Box>
-                    <Typography sx={{
+                    <Typography component="h1" sx={{
                         fontWeight: 900,
                         fontSize: { xs: '1.6rem', sm: '1.8rem' },
                         color: '#ffffff',
@@ -159,7 +159,7 @@ const Login = () => {
                         animation: 'fadeInUp 0.5s ease 0.1s both',
                     }}
                 >
-                    <Typography className="login-card-title" sx={{
+                    <Typography component="h2" className="login-card-title" sx={{
                         fontWeight: 800,
                         fontSize: '1.4rem',
                         color: '#0f172a',
@@ -212,6 +212,7 @@ const Login = () => {
                                 placeholder="example@company.com"
                                 variant="outlined"
                                 value={email}
+                                error={Boolean(validationError && !email.trim())}
                                 onChange={(e) => {
                                     setEmail(e.target.value);
                                     if (validationError) setValidationError(null);
@@ -254,6 +255,7 @@ const Login = () => {
                                 placeholder="••••••••"
                                 variant="outlined"
                                 value={password}
+                                error={Boolean(validationError && !password)}
                                 onChange={(e) => {
                                     setPassword(e.target.value);
                                     if (validationError) setValidationError(null);
@@ -344,7 +346,7 @@ const Login = () => {
             </Paper>
 
             {/* Support Info */}
-            <Box sx={{
+            <Box component="footer" sx={{
                 mt: 3,
                 textAlign: 'center',
                 animation: 'fadeInUp 0.5s ease 0.2s both',

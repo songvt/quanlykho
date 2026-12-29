@@ -720,8 +720,9 @@ const AssetList = () => {
                 </Box>
             ) : (
                 /* ── DESKTOP: Table ── */
-                <TableContainer component={Paper} sx={{ borderRadius: 3, boxShadow: 'var(--shadow-glass)', border: '1px solid var(--border-glass)' }}>
-                    <Table size="small" sx={{ minWidth: 1100 }}>
+                <Paper sx={{ borderRadius: 3, boxShadow: 'var(--shadow-glass)', border: '1px solid var(--border-glass)', overflow: 'hidden' }}>
+                <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
+                    <Table size="small" sx={{ minWidth: 960 }}>
                         <TableHead sx={{ bgcolor: 'rgba(255, 255, 255, 0.02)' }}>
                             <TableRow>
                                 <TableCell padding="checkbox">
@@ -730,14 +731,27 @@ const AssetList = () => {
                                         onChange={(e) => handleSelectAll(e.target.checked)}
                                     />
                                 </TableCell>
-                                <TableCell><b>MÃ TÀI SẢN</b></TableCell>
-                                <TableCell><b>TÊN TÀI SẢN</b></TableCell>
-                                <TableCell sx={{ minWidth: 160, whiteSpace: 'nowrap' }}><b>SỐ SERIAL</b></TableCell>
-                                <TableCell><b>TÌNH TRẠNG</b></TableCell>
-                                <TableCell><b>NGƯỜI SỬ DỤNG</b></TableCell>
-                                <TableCell><b>NGƯỜI QUẢN LÝ</b></TableCell>
-                                <TableCell><b>PHÒNG BAN</b></TableCell>
-                                <TableCell align="center"><b>THAO TÁC</b></TableCell>
+                                <TableCell sx={{ whiteSpace: 'nowrap' }}><b>MÃ TÀI SẢN</b></TableCell>
+                                <TableCell sx={{ minWidth: 180 }}><b>TÊN TÀI SẢN</b></TableCell>
+                                <TableCell sx={{ minWidth: 140, whiteSpace: 'nowrap' }}><b>SỐ SERIAL</b></TableCell>
+                                <TableCell sx={{ whiteSpace: 'nowrap' }}><b>TÌNH TRẠNG</b></TableCell>
+                                <TableCell sx={{ whiteSpace: 'nowrap' }}><b>NGƯỜI SỬ DỤNG</b></TableCell>
+                                <TableCell sx={{ whiteSpace: 'nowrap' }}><b>NGƯỜI QUẢN LÝ</b></TableCell>
+                                <TableCell sx={{ whiteSpace: 'nowrap' }}><b>PHÒNG BAN</b></TableCell>
+                                <TableCell
+                                    align="center"
+                                    sx={{
+                                        whiteSpace: 'nowrap',
+                                        minWidth: 104,
+                                        position: 'sticky',
+                                        right: 0,
+                                        zIndex: 2,
+                                        bgcolor: 'var(--bg-table-head)',
+                                        borderLeft: '1px solid var(--border-glass)',
+                                    }}
+                                >
+                                    <b>THAO TÁC</b>
+                                </TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -749,18 +763,28 @@ const AssetList = () => {
                                             onChange={(e) => handleSelectOne(asset.id, e.target.checked)}
                                         />
                                     </TableCell>
-                                    <TableCell>{asset.asset_code}</TableCell>
-                                    <TableCell>{asset.asset_name}</TableCell>
-                                    <TableCell sx={{ minWidth: 160, whiteSpace: 'nowrap' }}>{asset.serial_number || '-'}</TableCell>
-                                    <TableCell>{asset.status}</TableCell>
-                                    <TableCell>{asset.user_employee_name || '-'}</TableCell>
-                                    <TableCell>{asset.manager_name || '-'}</TableCell>
-                                    <TableCell>{asset.user_department_name || '-'}</TableCell>
-                                    <TableCell align="center">
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{asset.asset_code}</TableCell>
+                                    <TableCell sx={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={asset.asset_name}>{asset.asset_name}</TableCell>
+                                    <TableCell sx={{ minWidth: 140, whiteSpace: 'nowrap' }}>{asset.serial_number || '-'}</TableCell>
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{asset.status}</TableCell>
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{asset.user_employee_name || '-'}</TableCell>
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{asset.manager_name || '-'}</TableCell>
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{asset.user_department_name || '-'}</TableCell>
+                                    <TableCell
+                                        align="center"
+                                        sx={{
+                                            position: 'sticky',
+                                            right: 0,
+                                            zIndex: 1,
+                                            bgcolor: 'var(--bg-header-solid)',
+                                            borderLeft: '1px solid var(--border-glass)',
+                                        }}
+                                    >
                                         <Stack direction="row" spacing={0.5} justifyContent="center">
                                             <IconButton 
                                                 size="small" 
                                                 color="primary" 
+                                                aria-label="Sửa tài sản"
                                                 onClick={() => openAssetEditor(asset)}
                                                 sx={{ p: 0.6, transition: 'all 0.15s ease', '&:hover': { bgcolor: 'rgba(37, 99, 235, 0.1)', transform: 'scale(1.1)' } }}
                                             >
@@ -769,6 +793,7 @@ const AssetList = () => {
                                             <IconButton 
                                                 size="small" 
                                                 color="error" 
+                                                aria-label="Xóa tài sản"
                                                 onClick={() => setDeleteConfirm({ open: true, id: asset.id, reason: '' })}
                                                 sx={{ p: 0.6, transition: 'all 0.15s ease', '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.1)', transform: 'scale(1.1)' } }}
                                             >
@@ -785,6 +810,7 @@ const AssetList = () => {
                             )}
                         </TableBody>
                     </Table>
+                </TableContainer>
                     <TablePagination
                         component="div"
                         count={filteredAssets.length}
@@ -794,7 +820,7 @@ const AssetList = () => {
                         onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
                         labelRowsPerPage="Số dòng:"
                     />
-                </TableContainer>
+                </Paper>
             )}
 
             {/* Action Modal */}
