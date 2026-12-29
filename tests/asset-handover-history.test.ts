@@ -7,6 +7,10 @@ import {
     prepareDefaultAssetsToSave,
     restoreDefaultAssetsFromHistory
 } from '../src/utils/assetHandoverDefault.ts';
+import {
+    buildRevokeBhlItemsFromHistory,
+    buildRevokeDefaultAssetsFromHistory
+} from '../src/utils/assetHandoverRevoke.ts';
 
 test('persists a handover record before printing can continue', async () => {
     const payload = { receiver_name: 'Nguyễn Văn A', items: [{ name: 'Áo gió', quantity: 1 }] };
@@ -135,5 +139,96 @@ test('restoreDefaultAssetsFromHistory correctly reconstructs manual assets on re
     assert.equal(restored[0].asset_name, 'Máy hàn cáp');
     assert.equal(restored[0].serial_number, 'SN123');
     assert.equal(restored[0].is_custom, true);
+});
+
+test('buildRevokeBhlItemsFromHistory aggregates all previously allocated BHL items for the selected employee', () => {
+    const history = [
+        {
+            id: 'h-1',
+            employee_id: '333167',
+            receiver_name: 'BÙI PHẠM MINH TRUNG',
+            template_type: 'bhl',
+            action_type: 'allocate',
+            created_at: '2026-10-01T08:00:00Z',
+            items: [
+                { name: 'Giày Bảo Hộ Lao Động', quantity: 1, serial: 'G-01', note: 'Size: 42' },
+                { name: 'Áo gió', quantity: 1, serial: '', note: '' },
+            ],
+        },
+        {
+            id: 'h-2',
+            employee_id: null,
+            receiver_name: 'Bùi Phạm Minh Trung',
+            template_type: 'bhl',
+            action_type: 'allocate',
+            created_at: '2026-11-15T08:00:00Z',
+            items: [
+                { name: 'Áo gió', quantity: 1, serial: 'AG-02', note: 'Cấp bổ sung' },
+                { name: 'Dép rọ', quantity: 1, serial: '', note: 'Size: 42' },
+            ],
+        },
+        {
+            id: 'h-other',
+            employee_id: '999999',
+            receiver_name: 'NGUYỄN VĂN KHÁC',
+            template_type: 'bhl',
+            action_type: 'allocate',
+            created_at: '2026-11-20T08:00:00Z',
+            items: [{ name: 'Mũ cứng bảo hộ', quantity: 2 }],
+        },
+    ];
+
+    const result = buildRevokeBhlItemsFromHistory(
+        history,
+        { id: '333167', full_name: 'Bùi Phạm Minh Trung' },
+        'BÙI PHẠM MINH TRUNG'
+    );
+
+    assert.equal(result.matchedRecordCount, 2);
+    assert.equal(result.matchedItemCount, 3);
+    assert.equal(result.totalQuantity, 4);
+
+    const aoGio = result.items.find((i) => i.name === 'Áo gió')!;
+    assert.equal(aoGio.quantity, 2);
+    assert.equal(aoGio.serial, 'AG-02');
+    assert.equal(aoGio.note, 'Cấp bổ sung');
+
+    const giay = result.items.find((i) => i.name === 'Giày Bảo Hộ Lao Động')!;
+    assert.equal(giay.quantity, 1);
+    assert.equal(giay.serial, 'G-01');
+
+    const mu = result.items.find((i) => i.name === 'Mũ cứng bảo hộ')!;
+    assert.equal(mu.quantity, 0);
+});
+
+test('buildRevokeDefaultAssetsFromHistory merges system assets with previously allocated manual assets without duplicates', () => {
+    const systemAssets = [
+        { id: 's-1', asset_code: 'TS-01', asset_name: 'Máy đo công suất', quantity: 1, asset_type: 'CCDC', serial_number: 'SN1', note: '', is_custom: false }
+    ];
+    const history = [
+        {
+            id: 'h-def-1',
+            employee_id: '333167',
+            receiver_name: 'BÙI PHẠM MINH TRUNG',
+            template_type: 'default',
+            action_type: 'allocate',
+            created_at: '2026-10-05T08:00:00Z',
+            items: [
+                { asset_code: 'TS-01', asset_name: 'Máy đo công suất', quantity: 1, serial_number: 'SN1' },
+                { asset_code: 'NGOAI-DS', asset_name: 'Kìm bấm mạng', quantity: 1, serial_number: '', is_custom: true },
+            ],
+        },
+    ];
+
+    const result = buildRevokeDefaultAssetsFromHistory(
+        history,
+        systemAssets,
+        { id: '333167', full_name: 'Bùi Phạm Minh Trung' },
+        'BÙI PHẠM MINH TRUNG'
+    );
+
+    assert.equal(result.matchedRecordCount, 1);
+    assert.equal(result.assets.length, 2);
+    assert.equal(result.assets[1].asset_name, 'Kìm bấm mạng');
 });
 

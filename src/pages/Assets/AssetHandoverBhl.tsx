@@ -49,6 +49,10 @@ import {
 } from '../../utils/assetHandoverDefault';
 import { AssetHandoverBatchModal } from './AssetHandoverBatchModal';
 import { generateBhlHandoverTemplate } from '../../utils/assetBhlBatch';
+import {
+    buildRevokeBhlItemsFromHistory,
+    buildRevokeDefaultAssetsFromHistory
+} from '../../utils/assetHandoverRevoke';
 
 const AssetHandoverBhl: React.FC = () => {
     const theme = useTheme();
@@ -100,6 +104,8 @@ const AssetHandoverBhl: React.FC = () => {
     const [batchModalOpen, setBatchModalOpen] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
     const isPrintingRef = useRef(false);
+    const skipNextAutoRevokeRef = useRef(false);
+    const lastAutoRevokeKeyRef = useRef('');
 
     // History logs State
     const [history, setHistory] = useState<any[]>([]);
@@ -235,6 +241,7 @@ const AssetHandoverBhl: React.FC = () => {
     };
 
     const handleReprint = (h: any) => {
+        skipNextAutoRevokeRef.current = true;
         setTemplateType(h.template_type);
         setActionType(h.action_type);
         setReceiverName(h.receiver_name);
@@ -400,13 +407,74 @@ const AssetHandoverBhl: React.FC = () => {
 
     // Auto populate defaultAssets when assets arrive if receiverName is set but defaultAssets is empty
     useEffect(() => {
+        if (actionType === 'revoke') return;
         if (receiverName && defaultAssets.length === 0 && assets.length > 0) {
             const matched = syncEmployeeAssets(receiverName);
             if (matched.length > 0) {
                 setDefaultAssets(matched);
             }
         }
-    }, [assets, receiverName, defaultAssets.length, syncEmployeeAssets]);
+    }, [assets, receiverName, defaultAssets.length, syncEmployeeAssets, actionType]);
+
+    // Auto-load previously handed-over items when switching to "Thu hồi" or selecting an employee while in "Thu hồi"
+    const loadRevokeItemsFromHistory = useCallback((showFeedback: boolean) => {
+        const targetName = selectedEmployee?.full_name || receiverName;
+        if (!targetName.trim()) return;
+
+        if (templateType === 'bhl') {
+            const result = buildRevokeBhlItemsFromHistory(history, selectedEmployee, targetName);
+            setBhlItems(result.items);
+            if (showFeedback) {
+                if (result.matchedItemCount > 0) {
+                    success(`Đã tự động nạp ${result.matchedItemCount} trang bị (tổng SL: ${result.totalQuantity}) đã bàn giao trước đó cho ${targetName}.`);
+                } else {
+                    error(`Chưa tìm thấy lịch sử bàn giao CCDC-BHLĐ trước đó cho ${targetName}.`);
+                }
+            }
+        } else {
+            const systemMatched = syncEmployeeAssets(targetName);
+            const result = buildRevokeDefaultAssetsFromHistory(history, systemMatched, selectedEmployee, targetName);
+            setDefaultAssets(result.assets);
+            if (showFeedback) {
+                if (result.assets.length > 0) {
+                    success(`Đã nạp ${result.assets.length} tài sản đã bàn giao cho ${targetName}.`);
+                } else {
+                    error(`Chưa tìm thấy tài sản nào đã bàn giao trước đó cho ${targetName}.`);
+                }
+            }
+        }
+    }, [history, selectedEmployee, receiverName, templateType, syncEmployeeAssets, success, error]);
+
+    useEffect(() => {
+        if (actionType !== 'revoke') {
+            lastAutoRevokeKeyRef.current = '';
+            return;
+        }
+        const targetName = (selectedEmployee?.full_name || receiverName).trim();
+        if (!targetName) return;
+
+        if (skipNextAutoRevokeRef.current) {
+            skipNextAutoRevokeRef.current = false;
+            lastAutoRevokeKeyRef.current = `${actionType}|${templateType}|${selectedEmployee?.id || ''}|${targetName.toUpperCase()}|${history.length}|${assets.length}`;
+            return;
+        }
+
+        const key = `${actionType}|${templateType}|${selectedEmployee?.id || ''}|${targetName.toUpperCase()}|${history.length}|${assets.length}`;
+        if (lastAutoRevokeKeyRef.current === key) return;
+        lastAutoRevokeKeyRef.current = key;
+
+        if (templateType === 'bhl') {
+            const result = buildRevokeBhlItemsFromHistory(history, selectedEmployee, targetName);
+            setBhlItems(result.items);
+            if (result.matchedItemCount > 0) {
+                success(`Đã tự động nạp ${result.matchedItemCount} trang bị (tổng SL: ${result.totalQuantity}) đã bàn giao trước đó cho ${targetName}.`);
+            }
+        } else {
+            const systemMatched = syncEmployeeAssets(targetName);
+            const result = buildRevokeDefaultAssetsFromHistory(history, systemMatched, selectedEmployee, targetName);
+            setDefaultAssets(result.assets);
+        }
+    }, [actionType, templateType, selectedEmployee, receiverName, history, assets.length, syncEmployeeAssets, success]);
 
     // Handlers for manual assets in default template
     const handleOpenAddAssetDialog = () => {
@@ -1074,13 +1142,29 @@ const AssetHandoverBhl: React.FC = () => {
                         {templateType === 'bhl' && (
                             <Card variant="outlined" sx={{ borderRadius: 3, border: '1px solid var(--border-glass)', boxShadow: 'var(--shadow-glass)' }}>
                                 <CardContent sx={{ p: 3 }}>
-                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 1, flexWrap: 'wrap' }}>
                                         <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, color: 'var(--text-primary)' }}>
                                             Danh sách trang thiết bị bảo hộ (CCDC)
                                         </Typography>
-                                        <IconButton size="small" onClick={resetBhlItems} color="primary" title="Đặt lại mặc định">
-                                            <RotateLeftIcon />
-                                        </IconButton>
+                                        <Stack direction="row" spacing={1} alignItems="center">
+                                            {actionType === 'revoke' && (selectedEmployee || receiverName.trim()) && (
+                                                <Tooltip title="Nạp lại toàn bộ danh sách đã bàn giao trước đó cho nhân viên này" arrow>
+                                                    <Button
+                                                        size="small"
+                                                        variant="outlined"
+                                                        color="error"
+                                                        startIcon={<HistoryIcon fontSize="small" />}
+                                                        onClick={() => loadRevokeItemsFromHistory(true)}
+                                                        sx={{ textTransform: 'none', fontSize: '0.78rem', borderRadius: 2 }}
+                                                    >
+                                                        Nạp DS đã bàn giao
+                                                    </Button>
+                                                </Tooltip>
+                                            )}
+                                            <IconButton size="small" onClick={resetBhlItems} color="primary" title="Đặt lại mặc định">
+                                                <RotateLeftIcon />
+                                            </IconButton>
+                                        </Stack>
                                     </Box>
 
                                     <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden', border: '1px solid var(--border-glass)' }}>
