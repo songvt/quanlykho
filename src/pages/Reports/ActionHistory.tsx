@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
     Box, Typography, Paper, Table, TableBody, TableCell, 
     TableContainer, TableHead, TableRow, Chip, CircularProgress,
     IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, Button,
-    Divider, Grid, Avatar, Card, CardContent, useTheme, useMediaQuery, Stack
+    Divider, Grid, Avatar, Card, CardContent, useTheme, useMediaQuery, Stack,
+    TextField, InputAdornment, FormControl, InputLabel, Select, MenuItem, TablePagination
 } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import InfoIcon from '@mui/icons-material/Info';
@@ -89,6 +91,36 @@ const ActionHistory: React.FC = () => {
     const [assetLogs, setAssetLogs] = useState<AssetLog[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedDetails, setSelectedDetails] = useState<any>(null);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [actionFilter, setActionFilter] = useState('');
+    const [page, setPage] = useState(0);
+    const [rowsPerPage, setRowsPerPage] = useState(25);
+
+    const activeLogs = tabValue === 0 ? qrLogs : assetLogs;
+
+    const actionOptions = useMemo(() => {
+        return Array.from(new Set(activeLogs.map((l: any) => l.action).filter(Boolean))).sort();
+    }, [activeLogs]);
+
+    const filteredLogs = useMemo(() => {
+        const s = searchTerm.trim().toLowerCase();
+        return activeLogs.filter((log: any) => {
+            if (actionFilter && log.action !== actionFilter) return false;
+            if (!s) return true;
+            const fields = tabValue === 0
+                ? [log.created_by, log.doc_title, log.action, typeof log.details === 'string' ? log.details : '']
+                : [log.asset_name, log.asset_code, log.performed_by, log.employee_name, log.department, log.details, log.action];
+            return fields.some(f => String(f || '').toLowerCase().includes(s));
+        });
+    }, [activeLogs, actionFilter, searchTerm, tabValue]);
+
+    const paginatedLogs = useMemo(() => {
+        return filteredLogs.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+    }, [filteredLogs, page, rowsPerPage]);
+
+    useEffect(() => {
+        setPage(0);
+    }, [tabValue, searchTerm, actionFilter]);
 
     const fetchData = async () => {
         setLoading(true);
@@ -235,6 +267,7 @@ const ActionHistory: React.FC = () => {
                 actions={<Stack direction="row" spacing={1}>
                     {tabValue === 1 && <Button onClick={exportAssetLogs} startIcon={<ExcelBrandIcon size={18} />} disabled={!assetLogs.length} variant="contained">Xuất Excel</Button>}
                     <IconButton 
+                        aria-label="Làm mới lịch sử"
                         onClick={fetchData} 
                         disabled={loading} 
                         sx={{ 
@@ -274,7 +307,7 @@ const ActionHistory: React.FC = () => {
                 gap: 0.5
             }}>
                 <Button 
-                    onClick={() => setTabValue(0)}
+                    onClick={() => { setTabValue(0); setActionFilter(''); }}
                     startIcon={<QrCode2Icon />}
                     sx={{
                         px: 3,
@@ -295,7 +328,7 @@ const ActionHistory: React.FC = () => {
                     In QR & Xuất PDF
                 </Button>
                 <Button 
-                    onClick={() => setTabValue(1)}
+                    onClick={() => { setTabValue(1); setActionFilter(''); }}
                     startIcon={<SwapHorizIcon />}
                     sx={{
                         px: 3,
@@ -317,6 +350,39 @@ const ActionHistory: React.FC = () => {
                 </Button>
             </Box>
 
+            {/* Search & Action Filter Bar */}
+            <Paper sx={{ p: 2, mb: 3, borderRadius: '16px', border: '1px solid var(--border-glass)' }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+                    <TextField
+                        size="small"
+                        fullWidth
+                        placeholder={tabValue === 0 ? 'Tìm theo người dùng, tiêu đề, hành động...' : 'Tìm theo mã/tên tài sản, người nhận, tác nhân...'}
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        InputProps={{
+                            startAdornment: (
+                                <InputAdornment position="start">
+                                    <SearchIcon sx={{ color: 'text.secondary' }} />
+                                </InputAdornment>
+                            ),
+                        }}
+                    />
+                    <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
+                        <InputLabel>Loại hành động</InputLabel>
+                        <Select
+                            value={actionFilter}
+                            label="Loại hành động"
+                            onChange={(e) => setActionFilter(e.target.value)}
+                        >
+                            <MenuItem value="">Tất cả ({activeLogs.length})</MenuItem>
+                            {actionOptions.map((act) => (
+                                <MenuItem key={act} value={act}>{getActionColor(act).label}</MenuItem>
+                            ))}
+                        </Select>
+                    </FormControl>
+                </Stack>
+            </Paper>
+
             {/* Main Log Table or Card View */}
             {loading ? (
                 <Box display="flex" flexDirection="column" alignItems="center" justifyContent="center" sx={{ py: 8 }}>
@@ -325,18 +391,18 @@ const ActionHistory: React.FC = () => {
                         Đang tải dữ liệu lịch sử...
                     </Typography>
                 </Box>
-            ) : (tabValue === 0 ? qrLogs : assetLogs).length === 0 ? (
+            ) : filteredLogs.length === 0 ? (
                 <Paper sx={{ p: 6, textAlign: 'center', borderRadius: '20px', border: '1px solid var(--border-glass)' }}>
                     <Typography variant="h6" sx={{ color: 'var(--text-primary)', fontWeight: 700 }}>
-                        Chưa có dữ liệu lịch sử
+                        {activeLogs.length === 0 ? 'Chưa có dữ liệu lịch sử' : 'Không tìm thấy bản ghi phù hợp'}
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--text-secondary)', mt: 0.5 }}>
-                        Các hoạt động hệ thống phát sinh sẽ hiển thị tại đây
+                        {activeLogs.length === 0 ? 'Các hoạt động hệ thống phát sinh sẽ hiển thị tại đây' : 'Hãy thử thay đổi từ khóa hoặc bộ lọc hành động'}
                     </Typography>
                 </Paper>
             ) : isMobile ? (
                 <Stack spacing={2}>
-                    {(tabValue === 0 ? qrLogs : assetLogs).map((log: any) => {
+                    {paginatedLogs.map((log: any) => {
                         const cfg = getActionColor(log.action);
                         return (
                             <Card key={log.id} variant="outlined" sx={{ borderRadius: '16px', borderColor: '#e2e8f0', p: 2 }}>
@@ -469,7 +535,7 @@ const ActionHistory: React.FC = () => {
                             </TableRow>
                         </TableHead>
                         <TableBody>
-                            {(tabValue === 0 ? qrLogs : assetLogs).map((log: any) => {
+                            {paginatedLogs.map((log: any) => {
                                 const cfg = getActionColor(log.action);
                                 return (
                                     <TableRow key={log.id} hover sx={{ '&:hover': { bgcolor: 'rgba(59, 130, 246, 0.10) !important' } }}>
@@ -588,6 +654,23 @@ const ActionHistory: React.FC = () => {
                         </TableBody>
                     </Table>
                 </TableContainer>
+            )}
+
+            {!loading && filteredLogs.length > 0 && (
+                <TablePagination
+                    component="div"
+                    count={filteredLogs.length}
+                    page={page}
+                    onPageChange={(_, newPage) => setPage(newPage)}
+                    rowsPerPage={rowsPerPage}
+                    onRowsPerPageChange={(e) => {
+                        setRowsPerPage(parseInt(e.target.value, 10));
+                        setPage(0);
+                    }}
+                    rowsPerPageOptions={[25, 50, 100]}
+                    labelRowsPerPage="Số dòng mỗi trang:"
+                    labelDisplayedRows={({ from, to, count }) => `Hiển thị ${from}–${to} / ${count}`}
+                />
             )}
 
             {/* Luxury Interactive Details Dialog */}

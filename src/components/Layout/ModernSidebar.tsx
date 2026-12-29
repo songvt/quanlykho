@@ -597,57 +597,7 @@ const ModernSidebar: React.FC<ModernSidebarProps> = ({ isMobile, handleDrawerTog
                             );
                         }
 
-                        // ── Expandable Zalo Notification group
-                        if (item.path === '/zalo') {
-                            const zaloSubItems = [
-                                { text: 'Quản lý Bot', path: '/zalo/contacts', icon: <Bot size={18} /> },
-                                { text: 'Chiến dịch gửi', path: '/zalo/campaigns', icon: <Send size={18} /> },
-                                { text: 'Lịch sử gửi', path: '/zalo/logs', icon: <History size={18} /> }
-                            ];
-                            const isGroupActive = location.pathname.startsWith('/zalo');
-                            return (
-                                <React.Fragment key="zalo-group">
-                                    <ListItem disablePadding>
-                                        <ListItemButton
-                                            onClick={() => setExpandZalo(p => !p)}
-                                            sx={menuItemSx(isGroupActive, '#0ea5e9')}
-                                        >
-                                            <ListItemIcon sx={menuIconSx(isGroupActive, '#0ea5e9')}>
-                                                {item.icon}
-                                            </ListItemIcon>
-                                            <ListItemText
-                                                primary={item.text}
-                                                primaryTypographyProps={{ fontWeight: isGroupActive ? 700 : 500, fontSize: '0.875rem' }}
-                                            />
-                                            {expandZalo ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                                        </ListItemButton>
-                                    </ListItem>
-                                    <Collapse in={expandZalo} timeout="auto" unmountOnExit>
-                                        <List disablePadding sx={{ pl: 1.5, mb: 0.5, mt: 0.5 }}>
-                                            {zaloSubItems.map(sub => {
-                                                const subActive = location.pathname === sub.path;
-                                                return (
-                                                    <ListItem key={sub.path} disablePadding sx={{ mb: 0.5 }}>
-                                                        <ListItemButton
-                                                            onClick={() => { navigate(sub.path); if(isMobile) handleDrawerToggle(); }}
-                                                            sx={subItemSx(subActive, '#0ea5e9')}
-                                                        >
-                                                            <ListItemIcon sx={{ minWidth: 32, color: subActive ? '#0ea5e9' : UI.muted }}>
-                                                                {sub.icon}
-                                                            </ListItemIcon>
-                                                            <ListItemText
-                                                                primary={sub.text}
-                                                                primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: subActive ? 600 : 400 }}
-                                                            />
-                                                        </ListItemButton>
-                                                    </ListItem>
-                                                );
-                                            })}
-                                        </List>
-                                    </Collapse>
-                                </React.Fragment>
-                            );
-                        }
+                        // ── Expandable Admin & HR group
 
 
 

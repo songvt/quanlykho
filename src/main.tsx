@@ -12,13 +12,23 @@ import { installApiSessionFetch } from './services/apiSessionFetch';
 
 installApiSessionFetch();
 
-// Gỡ bỏ Service Worker trong môi trường phát triển để tránh cache stale code/API proxy
-if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (const registration of registrations) {
-      registration.unregister();
-    }
-  });
+// Gỡ bỏ Service Worker trong môi trường phát triển; ở production tự tải lại 1 lần khi SW mới kích hoạt
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  if (import.meta.env.DEV) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      for (const registration of registrations) {
+        registration.unregister();
+      }
+    });
+  } else {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let hasReloadedForUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || hasReloadedForUpdate) return;
+      hasReloadedForUpdate = true;
+      window.location.reload();
+    });
+  }
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

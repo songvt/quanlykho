@@ -3,7 +3,7 @@ import {
     Box, Typography, Paper, Table, TableBody, TableCell,
     TableContainer, TableHead, TableRow, Button, Chip,
     TextField, InputAdornment, Tabs, Tab, Tooltip,
-    TableSortLabel, CircularProgress, Stack,
+    TableSortLabel, CircularProgress, Stack, TablePagination,
     FormControl, InputLabel, Select, MenuItem
 } from '@mui/material';
 import {
@@ -84,6 +84,8 @@ const StockSummaryReport: React.FC = () => {
     const [sortField, setSortField] = useState<SortField>('productName');
     const [sortDir, setSortDir] = useState<SortDir>('asc');
     const [isExporting, setIsExporting] = useState(false);
+    const [page, setPage] = useState(0);
+    const [groupsPerPage, setGroupsPerPage] = useState(15);
 
     // ── Build flat rows ────────────────────────────────────────────────────────
     const allRows: StockRow[] = useMemo(() => {
@@ -162,6 +164,14 @@ const StockSummaryReport: React.FC = () => {
         });
         return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
     }, [filteredRows, tab]);
+
+    const paginatedGroups = useMemo(() => {
+        return groupedData.slice(page * groupsPerPage, (page + 1) * groupsPerPage);
+    }, [groupedData, page, groupsPerPage]);
+
+    React.useEffect(() => {
+        setPage(0);
+    }, [tab, search, filterStatus, filterDistrict]);
 
     const handleSort = (field: SortField) => {
         if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -665,7 +675,7 @@ const StockSummaryReport: React.FC = () => {
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {groupedData.map(([groupKey, rows]) => {
+                                {paginatedGroups.map(([groupKey, rows]) => {
                                     const gQty = rows.reduce((s, r) => s + r.quantity, 0);
                                     const gVal = rows.reduce((s, r) => s + r.totalValue, 0);
                                     return (
@@ -724,6 +734,22 @@ const StockSummaryReport: React.FC = () => {
                             </TableBody>
                         </Table>
                     </TableContainer>
+                )}
+                {!isLoading && groupedData.length > 0 && (
+                    <TablePagination
+                        component="div"
+                        count={groupedData.length}
+                        page={page}
+                        onPageChange={(_, newPage) => setPage(newPage)}
+                        rowsPerPage={groupsPerPage}
+                        onRowsPerPageChange={(e) => {
+                            setGroupsPerPage(parseInt(e.target.value, 10));
+                            setPage(0);
+                        }}
+                        rowsPerPageOptions={[15, 30, 50, 100]}
+                        labelRowsPerPage="Số nhóm mỗi trang:"
+                        labelDisplayedRows={({ from, to, count }) => `Hiển thị nhóm ${from}–${to} / ${count} (${filteredRows.length} dòng)`}
+                    />
                 )}
             </Paper>
         </Box>
